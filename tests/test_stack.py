@@ -102,3 +102,62 @@ class InstalledLayoutTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UpdateTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.saved = (stack.STACK_HOME, stack._download, stack.shutil.which, stack.subprocess.call,
+                      stack.subprocess.check_output)
+        stack.STACK_HOME = Path(self.tmp.name)
+        self.calls = []
+
+    def tearDown(self):
+        (stack.STACK_HOME, stack._download, stack.shutil.which, stack.subprocess.call,
+         stack.subprocess.check_output) = self.saved
+        self.tmp.cleanup()
+
+    def fake_hayula(self, installed, body, tag="v3.2.0"):
+        stack.shutil.which = lambda name: "/bin/hayula" if name == "hayula" else None
+        stack.subprocess.check_output = lambda *a, **k: f"Hayula Agents {installed}\n"
+        stack._download = lambda url, timeout=30: json.dumps({"tag_name": tag, "body": body}).encode()
+        stack.subprocess.call = lambda cmd, *a, **k: self.calls.append(cmd) or 0
+
+    def test_bad_download_keeps_current_cli(self):
+        (stack.STACK_HOME / "stack.py").write_text("current")
+        stack._download = lambda url, timeout=30: b"def broken(:\n"
+        ok, msg = stack._update_stack_cli()
+        self.assertFalse(ok)
+        self.assertIn("does not compile", msg)
+        self.assertEqual((stack.STACK_HOME / "stack.py").read_text(), "current")
+
+    def test_hayula_upgrade_uses_release_checksum(self):
+        sha = "a" * 64
+        self.fake_hayula("3.1.0", f"hayula update --ref v3.2.0 --sha256 {sha}")
+        ok, _ = stack._update_hayula()
+        self.assertTrue(ok)
+        self.assertEqual(self.calls, [["/bin/hayula", "update", "--ref", "v3.2.0", "--sha256", sha]])
+
+    def test_hayula_up_to_date_does_nothing(self):
+        self.fake_hayula("3.2.0", "")
+        ok, msg = stack._update_hayula()
+        self.assertTrue(ok)
+        self.assertIn("up to date", msg)
+        self.assertEqual(self.calls, [])
+
+    def test_hayula_without_checksum_is_not_installed(self):
+        self.fake_hayula("3.1.0", "no hash here")
+        ok, msg = stack._update_hayula()
+        self.assertFalse(ok)
+        self.assertIn("unverified", msg)
+        self.assertEqual(self.calls, [])
+
+    def test_failure_makes_update_exit_nonzero(self):
+        orig = (stack._update_uta, stack._update_stack_cli, stack._update_hayula)
+        try:
+            stack._update_uta = lambda: (False, "boom")
+            stack._update_stack_cli = lambda: (True, "ok")
+            stack._update_hayula = lambda: (True, "ok")
+            self.assertEqual(stack.cmd_update(None), 1)
+        finally:
+            stack._update_uta, stack._update_stack_cli, stack._update_hayula = orig

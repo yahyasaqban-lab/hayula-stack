@@ -54,6 +54,21 @@ hayula-stack up --base-url http://localhost:8080/v1
 
 ---
 
+## 📱 Mobile Guide: Android vs. iOS
+
+### Android (Termux) — Full Native Stack
+Run the one-command installer right inside **Termux**. It detects Termux automatically, installs `python`, `curl`, and `unzip` via `pkg`, picks a phone-friendly model (`qwen2.5:1.5b`), links Uta + Hayula Agents, and opens the interactive menu.
+
+### iOS (iPhone & iPad)
+Stock iOS does not have a true Termux equivalent (Apple restricts background daemons and JIT). Recommended setup:
+1. Run offline GGUF + Vision models natively on **iPhone/iPad** with **[Local AI Studio](https://github.com/yahyasaqban-lab/local-ai-studio)** (`apple/` SwiftUI + Metal GPU).
+2. Host `hayula-stack` on a **Mac, PC, Linux box, or Android (Termux)** and connect from your iPhone via:
+   - **Local AI Studio Agents Hub** over LAN (`hayula dashboard --host <LAN-IP>`, Uta `:8765`, Uta A2A `:8650`).
+   - **Telegram Bot** (configure in `hayula-stack` → option `7`) to control your agents from anywhere.
+   - *(Lightweight alternative: `a-Shell` from the App Store can run simple Python client scripts, while `iSH` is too slow for local LLM servers.)*
+
+---
+
 ## 🛡️ Security & Architecture Roadmap (inspired by [NVIDIA/NOCA](https://github.com/NVIDIA/NOCA))
 
 1. **Deterministic Policy Outside the Model**: LLMs propose actions; code outside the model enforces allow/deny rules (`shell_safety.py`, `perm_cards.py`, Hayula approval policy).

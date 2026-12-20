@@ -295,28 +295,32 @@ def cmd_auto(_args) -> int:
     print(f"  Best model for your device: {model} ({best['ram']})\n")
 
     # If Local AI Studio is already running on :8080, use it directly without pulling Ollama
+    base_url = ""
+    provider = "ollama"
     if check_url(SERVICES["local_ai_studio"][1]):
         print("  ✅ Local AI Studio detected on :8080 — connecting everything to it!")
         base_url = "http://localhost:8080/v1"
         provider = "custom"
     else:
         ok = _ensure_ollama_and_model(model, hw)
-        if not ok:
-            print("\n💡 Once Ollama or Local AI Studio is running, just type:  hayula-stack auto")
-            return 1
-        base_url = "http://localhost:11434/v1"
-        provider = "ollama"
+        if ok:
+            base_url = "http://localhost:11434/v1"
+            provider = "ollama"
+        else:
+            print("\n  ⚠️  Continuing without a downloaded local model for now.")
+            print("     You can still open the Hayula Dashboard or add cloud API keys in menu option 7.")
 
     uta = shutil.which("uta")
     if uta:
         print("  ⚙️  Configuring Uta...")
-        subprocess.call([uta, "config", "set", "model.provider", provider])
-        subprocess.call([uta, "config", "set", "model.model", model])
-        subprocess.call([uta, "config", "set", "model.base_url", base_url])
+        if base_url:
+            subprocess.call([uta, "config", "set", "model.provider", provider])
+            subprocess.call([uta, "config", "set", "model.model", model])
+            subprocess.call([uta, "config", "set", "model.base_url", base_url])
         subprocess.call([uta, "integrate"])
 
     print("  ▶️  Starting Uta API (:8765), Uta A2A (:8650), and Hayula Dashboard (:5050)...")
-    ns = argparse.Namespace(base_url=base_url, model=model)
+    ns = argparse.Namespace(base_url=base_url, model=model if base_url else "")
     cmd_up(ns)
 
     print("🎉 All set! Everything is configured and running.")

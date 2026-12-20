@@ -5,6 +5,7 @@ One command to install, integrate, and launch the entire **HayulaLab local AI ec
 - **[Uta](https://github.com/yahyasaqban-lab/uta)** — AI coding agent (`:8765` API/Web, `:8650` A2A, 22 stdio MCP tools)
 - **[Hayula Agents](https://github.com/yahyasaqban-lab/hayula-agents)** — Arabic-first autonomous agent (`:5050` Dashboard, parallel sub-agents)
 - **[Local AI Studio](https://github.com/yahyasaqban-lab/local-ai-studio)** — Offline GGUF + Vision (`mmproj`) workbench for Android, iPhone, iPad, macOS & Windows (`:8080`)
+- **[Hayula IDE](https://github.com/yahyasaqban-lab/hayula-ide)** — Custom VS Code fork with Hayula Gateway (`:3456`), Continue.dev, & Hayula Skills (Security Audit, Exploit PoC, Code Review, Arabic Assistant)
 - **`hayula-stack`** — Zero-dependency hardware detector, best-model recommender, health checker, and unified launcher
 
 ---
@@ -50,6 +51,15 @@ hayula-stack up --base-url http://localhost:8080/v1
 | 12–24 GB RAM | `qwen2.5:7b` / `Qwen2.5-7B-Instruct Q4_K_M` (~5.0 GB) |
 | 24–48 GB RAM | `qwen3:14b` / `Qwen2.5-14B-Instruct Q4_K_M` (~9.5 GB) |
 | 48+ GB RAM | `qwen3:32b` / `Qwen2.5-32B-Instruct Q4_K_M` (~19 GB) |
+
+---
+
+## 🛡️ Security & Architecture Roadmap (inspired by [NVIDIA/NOCA](https://github.com/NVIDIA/NOCA))
+
+1. **Deterministic Policy Outside the Model**: LLMs propose actions; code outside the model enforces allow/deny rules (`shell_safety.py`, `perm_cards.py`, Hayula approval policy).
+2. **Isolated Target Sandboxes**: Run untrusted terminal/code tasks in isolated containers (`hayula --sandbox`).
+3. **Run Budgets & Audit Trails**: Track token/time/step caps (`uta` session meter + `hayula-agents` JSONL traces).
+4. **Multi-Model Routing**: Route fast tool calls to **Local AI Studio (`:8080`)** / **Ollama (`:11434`)** and heavy planning/security tasks to specialized models or **Hayula IDE Gateway (`:3456`)**.
 
 ---
 

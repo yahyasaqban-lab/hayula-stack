@@ -42,6 +42,19 @@ hayula-stack up --base-url http://localhost:8080/v1
 
 ---
 
+## 🌐 Service Ports (`127.0.0.1:<port>`)
+
+| Service | Address | Role |
+| :--- | :--- | :--- |
+| **Local AI Studio** | `http://127.0.0.1:8080/v1` | Offline GGUF + Vision OpenAI-compatible server |
+| **Ollama** | `http://127.0.0.1:11434` | Local LLM server (auto-installed by `hayula-stack auto`) |
+| **Hayula IDE Gateway** | `http://127.0.0.1:3456/v1` | Hayula IDE FastAPI router |
+| **Uta API / Web IDE** | `http://127.0.0.1:8765` | Uta coding agent API, `/v1` proxy & Web UI |
+| **Uta A2A Server** | `http://127.0.0.1:8650` | Agent-to-agent HTTP endpoint (`/agent.json`, `/a2a/tasks`) |
+| **Hayula Dashboard** | `http://127.0.0.1:5050` | Arabic-first agent web UI (auto-prints `#token=...` link) |
+
+---
+
 ## 🎯 Hardware Model Tiers
 
 | Hardware | Recommended Model (Ollama / GGUF) |

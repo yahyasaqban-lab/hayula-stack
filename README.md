@@ -1,5 +1,7 @@
 # 🐉 Hayula Stack
 
+> **Guides:** [Quickstart (English)](QUICKSTART.md) · [دليل البدء السريع (العربية)](QUICKSTART.ar.md)
+
 One command to install, integrate, and launch the entire **HayulaLab local AI ecosystem** on **macOS, Linux, Windows, and Android/Termux**:
 
 - **[Uta](https://github.com/yahyasaqban-lab/uta)** — AI coding agent (`:8765` API/Web, `:8650` A2A, 22 stdio MCP tools)

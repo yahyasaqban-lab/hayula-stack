@@ -16,6 +16,8 @@ import re
 import shutil
 import subprocess
 import sys
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -588,7 +590,27 @@ def cmd_policy(args) -> int:
 
 RAW_ROOT = "https://raw.githubusercontent.com/yahyasaqban-lab/hayula-stack"
 STACK_MAIN_API = "https://api.github.com/repos/yahyasaqban-lab/hayula-stack/commits/main"
+STACK_COMPARE_API = "https://api.github.com/repos/yahyasaqban-lab/hayula-stack/compare/{base}...{head}"
 STACK_COMMIT_FILE = "installed-commit"
+
+
+def _github_api(url: str, accept: str = "application/vnd.github+json", timeout: float = 15) -> bytes:
+    """GET a GitHub API URL. Uses GITHUB_TOKEN / GH_TOKEN when set: 5,000 requests/hour
+    instead of 60 per IP. Rate-limit errors are turned into a readable message."""
+    headers = {"User-Agent": "hayula-stack", "Accept": accept}
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=timeout) as r:  # noqa: S310
+            return r.read()
+    except urllib.error.HTTPError as e:
+        if e.code in (403, 429) and e.headers.get("x-ratelimit-remaining") == "0":
+            reset = e.headers.get("x-ratelimit-reset", "")
+            when = time.strftime("%H:%M", time.localtime(int(reset))) if reset.isdigit() else "later"
+            raise RuntimeError(f"GitHub API rate limit reached; try again after {when} "
+                               "or set GITHUB_TOKEN") from None
+        raise
 HAYULA_RELEASES_API = "https://api.github.com/repos/yahyasaqban-lab/hayula-agents/releases/latest"
 
 
@@ -629,13 +651,22 @@ def _latest_stack_commit() -> str:
     after a push different requests can get different versions. Files fetched by
     commit SHA never change, so every file comes from the same commit."""
     try:
-        req = urllib.request.Request(STACK_MAIN_API, headers={
-            "User-Agent": "hayula-stack", "Accept": "application/vnd.github.sha"})
-        with urllib.request.urlopen(req, timeout=15) as r:  # noqa: S310 - fixed https URL
-            sha = r.read().decode("ascii", "replace").strip()
+        sha = _github_api(STACK_MAIN_API, accept="application/vnd.github.sha").decode("ascii", "replace").strip()
     except Exception:
         return ""
     return sha if re.fullmatch(r"[0-9a-f]{40}", sha) else ""
+
+
+def _is_older(candidate: str, installed: str) -> bool:
+    """True if `candidate` is an ancestor of `installed` (installing it would downgrade).
+
+    GitHub's API can briefly report the previous commit for main right after a push.
+    Comparing two fixed SHAs is not affected by that, so this catches it."""
+    try:
+        data = json.loads(_github_api(STACK_COMPARE_API.format(base=installed, head=candidate)))
+    except Exception:
+        return False  # can't tell (e.g. installed commit unknown to GitHub): don't block updates
+    return data.get("status") == "behind"
 
 
 def _update_stack_cli() -> tuple[bool, str]:
@@ -646,6 +677,9 @@ def _update_stack_cli() -> tuple[bool, str]:
     files = ("stack.py", "policy.py")
     if sha and installed == sha and all((STACK_HOME / f).is_file() for f in files):
         return True, f"already up to date ({sha[:7]})"
+    if sha and installed and _is_older(sha, installed):
+        return True, (f"kept {installed[:7]}: GitHub reported older commit {sha[:7]} for main "
+                      "(its cache lags right after a push); run update again in a minute")
     ref = sha or "main"  # API unreachable or rate-limited: fall back to the (cached) branch
     fetched: dict[str, bytes] = {}
     for fname in files:
@@ -691,7 +725,7 @@ def _update_hayula() -> tuple[bool, str]:
     except Exception:
         installed = ""
     try:
-        rel = json.loads(_download(HAYULA_RELEASES_API))
+        rel = json.loads(_github_api(HAYULA_RELEASES_API))
     except Exception as e:
         return False, f"could not reach GitHub releases ({e})"
     tag = rel.get("tag_name", "")

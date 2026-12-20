@@ -32,11 +32,13 @@ if ($UserPath -notlike "*$BinDir*") {
     $env:Path = "$BinDir;$env:Path"
 }
 
-# 4. Integrate Uta MCP into Hayula Agents
-Write-Host '4/4 · Integrating Uta ↔ Hayula Agents...'
-if (Get-Command uta -ErrorAction SilentlyContinue) {
-    uta integrate
+# 4. Zero-config auto-setup (Ollama + best model + Uta/Hayula integration + launch)
+Write-Host '4/4 · Running zero-config auto-setup...'
+if ($env:HAYULA_SKIP_AUTO -eq '1') {
+    if (Get-Command uta -ErrorAction SilentlyContinue) { uta integrate }
+    python $StackPy doctor
+} else {
+    python $StackPy auto
 }
 
-Write-Host '✅ Hayula Stack installed!' -ForegroundColor Green
-python $StackPy doctor
+Write-Host '✅ Hayula Stack is ready! Just type: uta' -ForegroundColor Green

@@ -69,18 +69,17 @@ if [[ "$IS_TERMUX" -eq 0 ]]; then
   export PATH="$HOME/.local/bin:$PATH"
 fi
 
-# 4. Wire Uta MCP tools into Hayula Agents & run doctor
-echo "4/4 · Integrating Uta ↔ Hayula Agents..."
-if command -v uta >/dev/null 2>&1; then
-  uta integrate || true
+# 4. Wire Uta MCP tools into Hayula Agents, install/start local AI, pull best model & launch
+echo "4/4 · Running zero-config auto-setup (model + integration + launch)..."
+if [[ "${HAYULA_SKIP_AUTO:-0}" -eq 1 ]]; then
+  command -v uta >/dev/null 2>&1 && uta integrate || true
+  python3 "$STACK_HOME/stack.py" doctor
+else
+  python3 "$STACK_HOME/stack.py" auto || python3 "$STACK_HOME/stack.py" doctor
 fi
 
 echo ""
-echo "✅ Hayula Stack is installed and integrated!"
-echo ""
-python3 "$STACK_HOME/stack.py" doctor
-echo "Next steps:"
-echo "  • Run 'hayula-stack recommend' to see the best local model for your machine"
-echo "  • Run 'hayula-stack up' to start Uta API (:8765), Uta A2A (:8650), and Hayula Dashboard (:5050)"
-echo "  • Or launch Local AI Studio (:8080) and run 'hayula-stack up --base-url http://localhost:8080/v1'"
+echo "✅ Hayula Stack is ready!"
+echo "  • Run 'uta' to start chatting with your local AI agent"
+echo "  • Run 'hayula-stack status' to see all running services"
 echo ""

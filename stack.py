@@ -223,6 +223,84 @@ def cmd_stop(_args) -> int:
     return 0
 
 
+def _ensure_ollama_and_model(model: str, hw: dict) -> bool:
+    """Ensure Ollama is installed (where possible), running, and has `model` pulled."""
+    ollama = shutil.which("ollama")
+    if not ollama:
+        print("  📦 Ollama not found — attempting automatic install...")
+        if hw["is_termux"] and shutil.which("pkg"):
+            subprocess.call(["pkg", "install", "-y", "ollama"])
+        elif hw["os"] == "darwin" and shutil.which("brew"):
+            subprocess.call(["brew", "install", "ollama"])
+        elif hw["os"] == "linux":
+            subprocess.call("curl -fsSL https://ollama.com/install.sh | sh", shell=True)
+        elif hw["os"] == "windows" and shutil.which("winget"):
+            subprocess.call(["winget", "install", "-e", "--id", "Ollama.Ollama", "--accept-source-agreements", "--accept-package-agreements", "--silent"])
+        ollama = shutil.which("ollama")
+
+    if not ollama:
+        print("  ⚠️  Could not auto-install Ollama. Install it from https://ollama.com or run Local AI Studio (:8080).")
+        return False
+
+    if not check_url(SERVICES["ollama"][1]):
+        print("  ▶ Starting Ollama server in background...")
+        _start_bg("ollama", [ollama, "serve"])
+        import time
+        for _ in range(15):
+            if check_url(SERVICES["ollama"][1]):
+                break
+            time.sleep(1)
+
+    if not check_url(SERVICES["ollama"][1]):
+        print("  ⚠️  Ollama server did not respond on :11434 yet.")
+        return False
+
+    print(f"  ⬇️  Downloading best model for your device: {model} (one-time)...")
+    rc = subprocess.call([ollama, "pull", model])
+    return rc == 0
+
+
+def cmd_auto(_args) -> int:
+    """Zero-config beginner mode: detect hardware, install/start Ollama, pull best model, configure Uta + Hayula, start stack."""
+    hw = detect_hardware()
+    best = recommend_models(hw)[0]
+    model = best["ollama"]
+    print(f"\n🚀 Hayula Stack Auto-Setup")
+    print(f"  Detected: {hw['os']} ({hw['arch']}) · {hw['cpus']} cores · {hw['ram_gb']} GB RAM · {hw['gpu']}")
+    print(f"  Best model for your device: {model} ({best['ram']})\n")
+
+    # If Local AI Studio is already running on :8080, use it directly without pulling Ollama
+    if check_url(SERVICES["local_ai_studio"][1]):
+        print("  ✅ Local AI Studio detected on :8080 — connecting everything to it!")
+        base_url = "http://localhost:8080/v1"
+        provider = "custom"
+    else:
+        ok = _ensure_ollama_and_model(model, hw)
+        if not ok:
+            print("\n💡 Once Ollama or Local AI Studio is running, just type:  hayula-stack auto")
+            return 1
+        base_url = "http://localhost:11434/v1"
+        provider = "ollama"
+
+    uta = shutil.which("uta")
+    if uta:
+        print("  ⚙️  Configuring Uta...")
+        subprocess.call([uta, "config", "set", "model.provider", provider])
+        subprocess.call([uta, "config", "set", "model.model", model])
+        subprocess.call([uta, "config", "set", "model.base_url", base_url])
+        subprocess.call([uta, "integrate"])
+
+    print("  ▶️  Starting Uta API (:8765), Uta A2A (:8650), and Hayula Dashboard (:5050)...")
+    ns = argparse.Namespace(base_url=base_url, model=model)
+    cmd_up(ns)
+
+    print("🎉 All set! Everything is configured and running.")
+    print(f"   • Chat in terminal :  uta")
+    print(f"   • Arabic agent UI  :  hayula dashboard  (or open http://127.0.0.1:5050)")
+    print(f"   • Check status     :  hayula-stack status\n")
+    return 0
+
+
 def main() -> int:
     p = argparse.ArgumentParser(
         prog="hayula-stack",
@@ -233,6 +311,7 @@ def main() -> int:
 
     sub.add_parser("doctor", help="Inspect hardware, installed CLIs, and running services")
     sub.add_parser("recommend", help="Recommend the best local model for this machine")
+    sub.add_parser("auto", help="Zero-config setup: install/start Ollama, pull best model, configure & launch all")
     sub.add_parser("status", help="Show live status of all stack endpoints")
     sub.add_parser("integrate", help="Register Uta MCP tools into Hayula Agents")
     p_up = sub.add_parser("up", help="Start Uta API, Uta A2A, and Hayula Dashboard")
@@ -244,6 +323,7 @@ def main() -> int:
     handlers = {
         "doctor": cmd_doctor,
         "recommend": cmd_recommend,
+        "auto": cmd_auto,
         "status": cmd_status,
         "integrate": cmd_integrate,
         "up": cmd_up,

@@ -285,6 +285,35 @@ def _ensure_ollama_and_model(model: str, hw: dict) -> bool:
     return rc == 0
 
 
+def _configure_hayula_model(provider: str, model: str, base_url: str) -> None:
+    """Write model.provider, model.model, and model.base_url into ~/hayula-agents/config.yaml."""
+    hayula_home = Path(os.environ.get("HAYULA_HOME", str(HOME / "hayula-agents")))
+    hayula_home.mkdir(parents=True, exist_ok=True)
+    cfg_file = hayula_home / "config.yaml"
+    try:
+        import yaml  # type: ignore
+        data = yaml.safe_load(cfg_file.read_text(encoding="utf-8")) or {} if cfg_file.is_file() else {}
+        data.setdefault("model", {})
+        data["model"]["provider"] = provider
+        data["model"]["model"] = model
+        data["model"]["base_url"] = base_url
+        cfg_file.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
+        print(f"  ✅ Configured Hayula Agents → {provider}/{model} ({cfg_file})")
+    except Exception:
+        # Fallback without PyYAML: use hayula venv python if available
+        venv_py = hayula_home / "venv" / "bin" / "python"
+        if venv_py.is_file():
+            code = (
+                "import yaml, pathlib; "
+                f"p=pathlib.Path({str(cfg_file)!r}); "
+                "d=yaml.safe_load(p.read_text()) or {} if p.is_file() else {}; "
+                f"m=d.setdefault('model',{{}}); m['provider']={provider!r}; m['model']={model!r}; m['base_url']={base_url!r}; "
+                "p.write_text(yaml.safe_dump(d, sort_keys=False, allow_unicode=True))"
+            )
+            subprocess.call([str(venv_py), "-c", code])
+            print(f"  ✅ Configured Hayula Agents → {provider}/{model} ({cfg_file})")
+
+
 def cmd_auto(_args) -> int:
     """Zero-config beginner mode: detect hardware, install/start Ollama, pull best model, configure Uta + Hayula, start stack."""
     hw = detect_hardware()
@@ -318,6 +347,10 @@ def cmd_auto(_args) -> int:
             subprocess.call([uta, "config", "set", "model.model", model])
             subprocess.call([uta, "config", "set", "model.base_url", base_url])
         subprocess.call([uta, "integrate"])
+
+    if base_url:
+        print("  ⚙️  Configuring Hayula Agents...")
+        _configure_hayula_model(provider, model, base_url)
 
     print("  ▶️  Starting Uta API (:8765), Uta A2A (:8650), and Hayula Dashboard (:5050)...")
     ns = argparse.Namespace(base_url=base_url, model=model if base_url else "")

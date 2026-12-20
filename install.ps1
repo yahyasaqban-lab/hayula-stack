@@ -14,8 +14,9 @@ Write-Host '🐉 Hayula Stack — All-in-One Local AI Installer (Windows)' -Fore
 Write-Host '1/4 · Installing Uta...'
 irm https://raw.githubusercontent.com/yahyasaqban-lab/uta/main/install.ps1 | iex
 
-# 2. Install Hayula Agents
+# 2. Install Hayula Agents (with mcp extra so `uta integrate` works out of the box)
 Write-Host '2/4 · Installing Hayula Agents...'
+if (-not $env:HAYULA_EXTRAS) { $env:HAYULA_EXTRAS = 'mcp' }
 irm https://raw.githubusercontent.com/yahyasaqban-lab/hayula-agents/main/install.ps1 | iex
 
 # 3. Install hayula-stack CLI

@@ -36,9 +36,9 @@ fi
 echo "1/4 · Installing Uta..."
 curl -fsSL https://raw.githubusercontent.com/yahyasaqban-lab/uta/main/install.sh | bash
 
-# 2. Install Hayula Agents
+# 2. Install Hayula Agents (with mcp extra so `uta integrate` works out of the box)
 echo "2/4 · Installing Hayula Agents..."
-curl -fsSL https://raw.githubusercontent.com/yahyasaqban-lab/hayula-agents/main/install.sh | bash
+HAYULA_EXTRAS="${HAYULA_EXTRAS:-mcp}" bash -c "$(curl -fsSL https://raw.githubusercontent.com/yahyasaqban-lab/hayula-agents/main/install.sh)"
 
 # 3. Install hayula-stack CLI wrapper
 echo "3/4 · Installing hayula-stack orchestrator..."

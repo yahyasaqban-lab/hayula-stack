@@ -301,6 +301,64 @@ def cmd_auto(_args) -> int:
     return 0
 
 
+def _write_secret_env(key: str, value: str) -> Path:
+    """Save a token or API key into ~/.uta/secrets.env with mode 0600 (shared by Uta & Hayula)."""
+    uta_home = Path(os.environ.get("UTA_HOME", str(HOME / ".uta")))
+    uta_home.mkdir(parents=True, exist_ok=True)
+    sec_file = uta_home / "secrets.env"
+    vals: dict[str, str] = {}
+    if sec_file.is_file():
+        for line in sec_file.read_text(encoding="utf-8", errors="replace").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            vals[k.strip()] = v.strip().strip('"').strip("'")
+    vals[key] = value.strip()
+    body = "# Hayula Stack secrets (mode 0600) — never commit this file.\n" + "".join(
+        f"{k}={v}\n" for k, v in vals.items()
+    )
+    fd = os.open(sec_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(body)
+    try:
+        os.chmod(sec_file, 0o600)
+    except OSError:
+        pass
+    return sec_file
+
+
+def cmd_secrets(_args) -> int:
+    """Interactive prompt for Telegram/Discord bot tokens & cloud API keys (saved with mode 0600)."""
+    import getpass
+
+    keys = [
+        ("TELEGRAM_BOT_TOKEN", "Telegram Bot Token (from @BotFather)"),
+        ("DISCORD_BOT_TOKEN", "Discord Bot Token"),
+        ("DEEPSEEK_API_KEY", "DeepSeek API Key"),
+        ("GEMINI_API_KEY", "Google Gemini API Key"),
+        ("OPENAI_API_KEY", "OpenAI API Key"),
+        ("ANTHROPIC_API_KEY", "Anthropic Claude API Key"),
+    ]
+    print("\n🔑 Bot Tokens & API Keys (stored safely in ~/.uta/secrets.env, mode 0600)")
+    print("   Press Enter to skip any key.\n")
+    saved_any = False
+    for env_key, label in keys:
+        try:
+            val = getpass.getpass(f"  {label} [{env_key}]: ").strip() if sys.stdin.isatty() else input(f"  {label} [{env_key}]: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return 0
+        if val:
+            path = _write_secret_env(env_key, val)
+            print(f"    ✓ Saved {env_key} → {path}")
+            saved_any = True
+    if not saved_any:
+        print("  (No changes made.)")
+    print()
+    return 0
+
+
 def cmd_menu(_args) -> int:
     """Friendly interactive launcher menu for beginners."""
     if not sys.stdin.isatty():
@@ -316,12 +374,13 @@ def cmd_menu(_args) -> int:
         print("║  4) 🚀 Auto-Setup & Start All (best local model) ║")
         print("║  5) ⚙️  Configure Uta (model / keys / gateways)   ║")
         print("║  6) ⚙️  Configure Hayula Agents                   ║")
-        print("║  7) 🩺 Doctor & Live Status                      ║")
-        print("║  8) ■  Stop Background Services                  ║")
+        print("║  7) 🔑 Bot Tokens & API Keys (Telegram/Discord)  ║")
+        print("║  8) 🩺 Doctor & Live Status                      ║")
+        print("║  9) ■  Stop Background Services                  ║")
         print("║  0) Exit                                         ║")
         print("╚══════════════════════════════════════════════════╝")
         try:
-            choice = input("  Choose [0-8]: ").strip()
+            choice = input("  Choose [0-9]: ").strip()
         except (EOFError, KeyboardInterrupt):
             print()
             return 0
@@ -361,11 +420,13 @@ def cmd_menu(_args) -> int:
             else:
                 print("  ✗ `hayula` not found.")
         elif choice == "7":
-            cmd_doctor(_args)
+            cmd_secrets(_args)
         elif choice == "8":
+            cmd_doctor(_args)
+        elif choice == "9":
             cmd_stop(_args)
         else:
-            print("  Please enter a number from 0 to 8.")
+            print("  Please enter a number from 0 to 9.")
 
 
 def main() -> int:
@@ -377,6 +438,7 @@ def main() -> int:
     sub = p.add_subparsers(dest="cmd")
 
     sub.add_parser("menu", help="Interactive launcher menu (default in a terminal)")
+    sub.add_parser("secrets", help="Configure Telegram/Discord bot tokens & cloud API keys (0600)")
     sub.add_parser("doctor", help="Inspect hardware, installed CLIs, and running services")
     sub.add_parser("recommend", help="Recommend the best local model for this machine")
     sub.add_parser("auto", help="Zero-config setup: install/start Ollama, pull best model, configure & launch all")
@@ -390,6 +452,7 @@ def main() -> int:
     args = p.parse_args()
     handlers = {
         "menu": cmd_menu,
+        "secrets": cmd_secrets,
         "doctor": cmd_doctor,
         "recommend": cmd_recommend,
         "auto": cmd_auto,

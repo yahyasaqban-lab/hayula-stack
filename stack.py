@@ -586,7 +586,9 @@ def cmd_policy(args) -> int:
     return 0
 
 
-RAW_BASE = "https://raw.githubusercontent.com/yahyasaqban-lab/hayula-stack/main"
+RAW_ROOT = "https://raw.githubusercontent.com/yahyasaqban-lab/hayula-stack"
+STACK_MAIN_API = "https://api.github.com/repos/yahyasaqban-lab/hayula-stack/commits/main"
+STACK_COMMIT_FILE = "installed-commit"
 HAYULA_RELEASES_API = "https://api.github.com/repos/yahyasaqban-lab/hayula-agents/releases/latest"
 
 
@@ -620,12 +622,35 @@ def _download(url: str, timeout: float = 30) -> bytes:
         return r.read()
 
 
+def _latest_stack_commit() -> str:
+    """SHA of hayula-stack main from the GitHub API, or "" if it can't be reached.
+
+    raw.githubusercontent.com caches /main/ for up to 5 minutes per edge, so right
+    after a push different requests can get different versions. Files fetched by
+    commit SHA never change, so every file comes from the same commit."""
+    try:
+        req = urllib.request.Request(STACK_MAIN_API, headers={
+            "User-Agent": "hayula-stack", "Accept": "application/vnd.github.sha"})
+        with urllib.request.urlopen(req, timeout=15) as r:  # noqa: S310 - fixed https URL
+            sha = r.read().decode("ascii", "replace").strip()
+    except Exception:
+        return ""
+    return sha if re.fullmatch(r"[0-9a-f]{40}", sha) else ""
+
+
 def _update_stack_cli() -> tuple[bool, str]:
-    """Fetch stack.py + policy.py, check they compile, then swap them in atomically."""
+    """Fetch stack.py + policy.py from one commit, check they compile, then swap them in."""
+    sha = _latest_stack_commit()
+    commit_file = STACK_HOME / STACK_COMMIT_FILE
+    installed = commit_file.read_text(encoding="utf-8").strip() if commit_file.is_file() else ""
+    files = ("stack.py", "policy.py")
+    if sha and installed == sha and all((STACK_HOME / f).is_file() for f in files):
+        return True, f"already up to date ({sha[:7]})"
+    ref = sha or "main"  # API unreachable or rate-limited: fall back to the (cached) branch
     fetched: dict[str, bytes] = {}
-    for fname in ("stack.py", "policy.py"):
+    for fname in files:
         try:
-            data = _download(f"{RAW_BASE}/{fname}")
+            data = _download(f"{RAW_ROOT}/{ref}/{fname}")
             compile(data, fname, "exec")
         except SyntaxError as e:
             return False, f"downloaded {fname} does not compile ({e}); kept the current version"
@@ -642,7 +667,13 @@ def _update_stack_cli() -> tuple[bool, str]:
         tmp.write_bytes(data)
         os.replace(tmp, dest)
         changed.append(fname)
-    return True, ("updated " + ", ".join(changed)) if changed else "already up to date"
+    if sha:
+        commit_file.write_text(sha + "\n", encoding="utf-8")
+    where = sha[:7] if sha else "main (GitHub API unreachable, file cache may be up to 5 min old)"
+    if changed:
+        old = f"{installed[:7]} → " if installed and sha else ""
+        return True, f"updated {', '.join(changed)} ({old}{where})"
+    return True, f"already up to date ({where})"
 
 
 def _version_tuple(v: str) -> tuple[int, ...]:

@@ -12,6 +12,7 @@ import argparse
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -585,30 +586,113 @@ def cmd_policy(args) -> int:
     return 0
 
 
+RAW_BASE = "https://raw.githubusercontent.com/yahyasaqban-lab/hayula-stack/main"
+HAYULA_RELEASES_API = "https://api.github.com/repos/yahyasaqban-lab/hayula-agents/releases/latest"
+
+
+def _git_head(repo: Path) -> str:
+    try:
+        return subprocess.check_output(["git", "-C", str(repo), "rev-parse", "--short", "HEAD"],
+                                       text=True, stderr=subprocess.DEVNULL).strip()
+    except Exception:
+        return ""
+
+
+def _update_uta() -> tuple[bool, str]:
+    uta_app = Path(os.environ.get("UTA_HOME", str(HOME / ".uta"))) / "app"
+    if not (uta_app / ".git").is_dir():
+        if uta_app.is_dir():
+            return False, f"{uta_app} is not a git checkout — re-run the Uta installer to upgrade"
+        return False, "Uta is not installed (no ~/.uta/app)"
+    if not shutil.which("git"):
+        return False, "git is not installed"
+    before = _git_head(uta_app)
+    rc = subprocess.call(["git", "-C", str(uta_app), "pull", "--ff-only", "-q"])
+    if rc != 0:
+        return False, f"git pull failed in {uta_app} (local changes or diverged history?)"
+    after = _git_head(uta_app)
+    return True, (f"{before} → {after}" if before != after else f"already up to date ({after})")
+
+
+def _download(url: str, timeout: float = 30) -> bytes:
+    req = urllib.request.Request(url, headers={"User-Agent": "hayula-stack"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 - fixed https URLs
+        return r.read()
+
+
+def _update_stack_cli() -> tuple[bool, str]:
+    """Fetch stack.py + policy.py, check they compile, then swap them in atomically."""
+    fetched: dict[str, bytes] = {}
+    for fname in ("stack.py", "policy.py"):
+        try:
+            data = _download(f"{RAW_BASE}/{fname}")
+            compile(data, fname, "exec")
+        except SyntaxError as e:
+            return False, f"downloaded {fname} does not compile ({e}); kept the current version"
+        except Exception as e:
+            return False, f"could not download {fname} ({e}); kept the current version"
+        fetched[fname] = data
+    STACK_HOME.mkdir(parents=True, exist_ok=True)
+    changed = []
+    for fname, data in fetched.items():
+        dest = STACK_HOME / fname
+        if dest.is_file() and dest.read_bytes() == data:
+            continue
+        tmp = dest.with_name(dest.name + ".new")
+        tmp.write_bytes(data)
+        os.replace(tmp, dest)
+        changed.append(fname)
+    return True, ("updated " + ", ".join(changed)) if changed else "already up to date"
+
+
+def _version_tuple(v: str) -> tuple[int, ...]:
+    return tuple(int(x) for x in re.findall(r"\d+", v)[:3])
+
+
+def _update_hayula() -> tuple[bool, str]:
+    """Upgrade Hayula Agents to its latest release with the checksum from the release notes."""
+    hayula = shutil.which("hayula")
+    if not hayula:
+        return False, "`hayula` not found — re-run install.sh / install.ps1"
+    try:
+        out = subprocess.check_output([hayula, "--version"], text=True, stderr=subprocess.STDOUT, timeout=30)
+        installed = re.search(r"\d+\.\d+\.\d+", out).group(0)
+    except Exception:
+        installed = ""
+    try:
+        rel = json.loads(_download(HAYULA_RELEASES_API))
+    except Exception as e:
+        return False, f"could not reach GitHub releases ({e})"
+    tag = rel.get("tag_name", "")
+    if installed and tag and _version_tuple(tag) <= _version_tuple(installed):
+        return True, f"already up to date (v{installed})"
+    m = re.search(r"--ref\s+(\S+)\s+--sha256\s+([0-9a-fA-F]{64})", rel.get("body") or "")
+    if not m or m.group(1) != tag:
+        return False, (f"release {tag} has no checksum in its notes — not installing it unverified; "
+                       f"run `hayula update --ref {tag} --sha256 <hash>` yourself")
+    rc = subprocess.call([hayula, "update", "--ref", tag, "--sha256", m.group(2)])
+    if rc != 0:
+        return False, f"`hayula update --ref {tag}` failed (exit {rc})"
+    return True, f"v{installed or '?'} → {tag} (checksum verified)"
+
+
 def cmd_update(_args) -> int:
     """Update Uta, Hayula Agents, and hayula-stack in one command."""
     print("\n🔄 Updating Hayula Stack...")
-    uta_app = Path(os.environ.get("UTA_HOME", str(HOME / ".uta"))) / "app"
-    if (uta_app / ".git").is_dir():
-        print("  → Updating Uta...")
-        subprocess.call(["git", "-C", str(uta_app), "pull", "--ff-only"])
-    stack_home = STACK_HOME
-    if shutil.which("curl"):
-        print("  → Updating hayula-stack CLI...")
-        for fname in ("stack.py", "policy.py"):
-            subprocess.call([
-                "curl", "-fsSL",
-                f"https://raw.githubusercontent.com/yahyasaqban-lab/hayula-stack/main/{fname}",
-                "-o", str(stack_home / fname),
-            ])
-    hayula_app = Path(os.environ.get("HAYULA_HOME", str(HOME / "hayula-agents"))) / "app"
-    if (hayula_app / ".git").is_dir():
-        print("  → Updating Hayula Agents...")
-        subprocess.call(["git", "-C", str(hayula_app), "pull", "--ff-only"])
-    else:
-        print("  → Hayula Agents: run `hayula update` or re-run install.sh to upgrade.")
-    print("✅ Update complete!\n")
-    return 0
+    results = []
+    for label, fn in (("Uta", _update_uta), ("hayula-stack CLI", _update_stack_cli), ("Hayula Agents", _update_hayula)):
+        print(f"  → {label}...")
+        try:
+            ok, msg = fn()
+        except Exception as e:  # keep going so one failure doesn't hide the others
+            ok, msg = False, f"unexpected error: {e}"
+        results.append(ok)
+        print(f"    {'✓' if ok else '✗'} {msg}")
+    if all(results):
+        print("✅ Update complete!\n")
+        return 0
+    print("⚠️  Update finished with problems (see ✗ above).\n")
+    return 1
 
 
 def main() -> int:

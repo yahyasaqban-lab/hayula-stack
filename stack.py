@@ -105,13 +105,17 @@ def recommend_models(hw: dict) -> list[dict]:
             {"tier": "vision", "ollama": "gemma3:4b", "gguf": "Gemma-3-4B-it Q4_K_M + mmproj", "ram": "~3.5 GB", "why": "Great multimodal/vision option"},
         ]
     if ram < 48:
-        return [
-            {"tier": "best", "ollama": "qwen3:14b", "gguf": "Qwen2.5-14B-Instruct Q4_K_M", "ram": "~9.5 GB", "why": "Strong reasoning, coding & Arabic on 24–32 GB RAM"},
+        recs = [
+            {"tier": "best", "ollama": "qwen3:14b", "gguf": "Qwen3-14B Q4_K_M", "ram": "~9.5 GB", "why": "Strong reasoning, coding & Arabic on 24–32 GB RAM"},
             {"tier": "code", "ollama": "qwen2.5-coder:14b", "gguf": "Qwen2.5-Coder-14B Q4_K_M", "ram": "~9.5 GB", "why": "High-accuracy local coding agent brain"},
-            {"tier": "heavy", "ollama": "qwen3:32b", "gguf": "Qwen2.5-32B-Instruct Q4_K_M", "ram": "~19 GB", "why": "Maximum quality if you have 32 GB+ unified memory"},
         ]
+        if ram >= 32:
+            recs.append({"tier": "heavy", "ollama": "qwen3:32b", "gguf": "Qwen3-32B Q4_K_M", "ram": "~20 GB", "why": "Maximum quality with 32 GB+ unified memory"})
+        else:
+            recs.append({"tier": "vision", "ollama": "gemma3:12b", "gguf": "Gemma-3-12B-it Q4_K_M + mmproj", "ram": "~8 GB", "why": "Multimodal/vision model that leaves headroom on 24 GB"})
+        return recs
     return [
-        {"tier": "best", "ollama": "qwen3:32b", "gguf": "Qwen2.5-32B-Instruct Q4_K_M", "ram": "~19 GB", "why": "Best balance of speed, coding, Arabic & tool calling"},
+        {"tier": "best", "ollama": "qwen3:32b", "gguf": "Qwen3-32B Q4_K_M", "ram": "~20 GB", "why": "Best balance of speed, coding, Arabic & tool calling"},
         {"tier": "code", "ollama": "qwen2.5-coder:32b", "gguf": "Qwen2.5-Coder-32B Q4_K_M", "ram": "~19 GB", "why": "Flagship local coding model for Uta"},
         {"tier": "heavy", "ollama": "llama3.3:70b", "gguf": "Llama-3.3-70B-Instruct Q4_K_M", "ram": "~42 GB", "why": "Top-tier local reasoning on 48–64+ GB machines"},
     ]
@@ -180,12 +184,27 @@ def cmd_integrate(_args) -> int:
     return rc
 
 
+def _ensure_private_dir(path: Path) -> None:
+    """Create `path` readable only by the current user (logs hold dashboard tokens)."""
+    path.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(path, 0o700)
+    except OSError:
+        pass
+
+
 def _start_bg(name: str, cmd: list[str], env: dict | None = None) -> None:
-    PID_DIR.mkdir(parents=True, exist_ok=True)
+    _ensure_private_dir(PID_DIR)
     log_path = PID_DIR / f"{name}.log"
-    with open(log_path, "ab") as log:
+    fd = os.open(log_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    try:
+        os.chmod(log_path, 0o600)  # tighten logs created by older versions
+    except OSError:
+        pass
+    with os.fdopen(fd, "ab") as log:
         proc = subprocess.Popen(cmd, stdout=log, stderr=log, env=env, start_new_session=True)
-    (PID_DIR / f"{name}.pid").write_text(str(proc.pid), encoding="utf-8")
+    record = {"pid": proc.pid, "exe": Path(cmd[0]).name}
+    (PID_DIR / f"{name}.pid").write_text(json.dumps(record), encoding="utf-8")
     print(f"  ▶ Started {name} (PID {proc.pid}) — log: {log_path}")
 
 
@@ -232,6 +251,37 @@ def cmd_up(args) -> int:
     return 0
 
 
+# Executable names `_start_bg` launches, used to check PID files written before
+# they recorded the executable.
+_KNOWN_EXES = {"uta-api": "uta", "uta-a2a": "uta", "hayula-dashboard": "hayula", "ollama": "ollama"}
+
+
+def _read_pid_file(pid_file: Path) -> tuple[int, str]:
+    raw = pid_file.read_text(encoding="utf-8").strip()
+    if raw.startswith("{"):
+        data = json.loads(raw)
+        return int(data["pid"]), str(data.get("exe", ""))
+    return int(raw), _KNOWN_EXES.get(pid_file.stem, "")
+
+
+def _pid_runs(pid: int, exe: str) -> bool:
+    """True if `pid` is alive and still runs `exe` (guards against PID reuse)."""
+    if os.name == "nt":
+        try:
+            out = subprocess.check_output(
+                ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"], text=True, timeout=5
+            )
+        except Exception:
+            return False
+        return str(pid) in out and (not exe or exe.lower() in out.lower())
+    try:
+        out = subprocess.check_output(["ps", "-p", str(pid), "-o", "command="], text=True, timeout=5)
+    except Exception:
+        return False
+    out = out.strip()
+    return bool(out) and (not exe or exe in out)
+
+
 def cmd_stop(_args) -> int:
     if not PID_DIR.exists():
         print("No background stack PIDs found.")
@@ -240,14 +290,27 @@ def cmd_stop(_args) -> int:
     for pid_file in sorted(PID_DIR.glob("*.pid")):
         name = pid_file.stem
         try:
-            pid = int(pid_file.read_text(encoding="utf-8").strip())
-            try:
-                os.killpg(os.getpgid(pid), signal.SIGTERM)
-            except Exception:
-                os.kill(pid, signal.SIGTERM)
-            print(f"  ■ Stopped {name} (PID {pid})")
-        except Exception:
+            pid, exe = _read_pid_file(pid_file)
+        except (OSError, ValueError, KeyError):
+            print(f"  ○ {name}: unreadable PID file, removed")
+            pid_file.unlink(missing_ok=True)
+            continue
+        if not _pid_runs(pid, exe):
             print(f"  ○ {name} already stopped")
+            pid_file.unlink(missing_ok=True)
+            continue
+        try:
+            if hasattr(os, "killpg"):
+                # start_new_session=True made pid the group leader: stop its children too.
+                os.killpg(pid, signal.SIGTERM)
+            else:
+                subprocess.call(["taskkill", "/PID", str(pid), "/T", "/F"],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            print(f"  ■ Stopped {name} (PID {pid})")
+        except ProcessLookupError:
+            print(f"  ○ {name} already stopped")
+        except PermissionError:
+            print(f"  ✗ {name} (PID {pid}): permission denied")
         pid_file.unlink(missing_ok=True)
     return 0
 
@@ -497,6 +560,9 @@ def cmd_menu(_args) -> int:
 
 def cmd_policy(args) -> int:
     """Show deterministic policy/budgets or check a command against it."""
+    here = str(Path(__file__).resolve().parent)
+    if here not in sys.path:  # -I / PYTHONSAFEPATH drop the script dir from sys.path
+        sys.path.insert(0, here)
     import policy as pol_mod
 
     pol_path = pol_mod.save_default_policy()
@@ -529,11 +595,12 @@ def cmd_update(_args) -> int:
     stack_home = STACK_HOME
     if shutil.which("curl"):
         print("  → Updating hayula-stack CLI...")
-        subprocess.call([
-            "curl", "-fsSL",
-            "https://raw.githubusercontent.com/yahyasaqban-lab/hayula-stack/main/stack.py",
-            "-o", str(stack_home / "stack.py"),
-        ])
+        for fname in ("stack.py", "policy.py"):
+            subprocess.call([
+                "curl", "-fsSL",
+                f"https://raw.githubusercontent.com/yahyasaqban-lab/hayula-stack/main/{fname}",
+                "-o", str(stack_home / fname),
+            ])
     hayula_app = Path(os.environ.get("HAYULA_HOME", str(HOME / "hayula-agents"))) / "app"
     if (hayula_app / ".git").is_dir():
         print("  → Updating Hayula Agents...")

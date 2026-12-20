@@ -69,8 +69,8 @@ hayula-stack up --base-url http://localhost:8080/v1
 | Android / Termux / < 6 GB RAM | `qwen2.5:1.5b` / `Qwen2.5-1.5B-Instruct Q4_K_M` (~1.2 GB) |
 | 6–12 GB RAM | `qwen2.5:3b` / `Qwen2.5-3B-Instruct Q4_K_M` (~2.2 GB) |
 | 12–24 GB RAM | `qwen2.5:7b` / `Qwen2.5-7B-Instruct Q4_K_M` (~5.0 GB) |
-| 24–48 GB RAM | `qwen3:14b` / `Qwen2.5-14B-Instruct Q4_K_M` (~9.5 GB) |
-| 48+ GB RAM | `qwen3:32b` / `Qwen2.5-32B-Instruct Q4_K_M` (~19 GB) |
+| 24–48 GB RAM | `qwen3:14b` / `Qwen3-14B Q4_K_M` (~9.5 GB) |
+| 48+ GB RAM | `qwen3:32b` / `Qwen3-32B Q4_K_M` (~20 GB) |
 
 ---
 

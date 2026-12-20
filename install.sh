@@ -80,6 +80,10 @@ fi
 
 echo ""
 echo "✅ Hayula Stack is ready!"
-echo "  • Run 'uta' to start chatting with your local AI agent"
-echo "  • Run 'hayula-stack status' to see all running services"
+echo "  • Type 'hayula-stack' anytime for the launcher menu (Uta, Hayula, Bot Tokens, Doctor)"
+echo "  • Type 'uta' to jump straight into the coding agent"
 echo ""
+
+if [[ "${HAYULA_SKIP_MENU:-0}" -ne 1 && -e /dev/tty ]]; then
+  exec python3 "$STACK_HOME/stack.py" menu </dev/tty
+fi

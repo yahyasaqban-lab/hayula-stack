@@ -236,11 +236,15 @@ def cmd_stop(_args) -> int:
     if not PID_DIR.exists():
         print("No background stack PIDs found.")
         return 0
+    import signal
     for pid_file in sorted(PID_DIR.glob("*.pid")):
         name = pid_file.stem
         try:
             pid = int(pid_file.read_text(encoding="utf-8").strip())
-            os.kill(pid, 15)
+            try:
+                os.killpg(os.getpgid(pid), signal.SIGTERM)
+            except Exception:
+                os.kill(pid, signal.SIGTERM)
             print(f"  ■ Stopped {name} (PID {pid})")
         except Exception:
             print(f"  ○ {name} already stopped")

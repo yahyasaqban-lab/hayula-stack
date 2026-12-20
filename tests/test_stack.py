@@ -108,20 +108,21 @@ class UpdateTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.saved = (stack.STACK_HOME, stack._download, stack.shutil.which, stack.subprocess.call,
-                      stack.subprocess.check_output, stack._latest_stack_commit)
+                      stack.subprocess.check_output, stack._latest_stack_commit, stack._github_api)
         stack._latest_stack_commit = lambda: ""
+        stack._github_api = lambda url, **k: self.fail(f"unexpected API call {url}")
         stack.STACK_HOME = Path(self.tmp.name)
         self.calls = []
 
     def tearDown(self):
         (stack.STACK_HOME, stack._download, stack.shutil.which, stack.subprocess.call,
-         stack.subprocess.check_output, stack._latest_stack_commit) = self.saved
+         stack.subprocess.check_output, stack._latest_stack_commit, stack._github_api) = self.saved
         self.tmp.cleanup()
 
     def fake_hayula(self, installed, body, tag="v3.2.0"):
         stack.shutil.which = lambda name: "/bin/hayula" if name == "hayula" else None
         stack.subprocess.check_output = lambda *a, **k: f"Hayula Agents {installed}\n"
-        stack._download = lambda url, timeout=30: json.dumps({"tag_name": tag, "body": body}).encode()
+        stack._github_api = lambda url, **k: json.dumps({"tag_name": tag, "body": body}).encode()
         stack.subprocess.call = lambda cmd, *a, **k: self.calls.append(cmd) or 0
 
     def test_bad_download_keeps_current_cli(self):
@@ -152,6 +153,46 @@ class UpdateTests(unittest.TestCase):
         ok, msg = stack._update_stack_cli()
         self.assertTrue(ok)
         self.assertIn("already up to date", msg)
+
+    def test_cli_never_downgrades_on_stale_api(self):
+        old, new = "d" * 40, "e" * 40
+        (stack.STACK_HOME / "installed-commit").write_text(new)
+        for f in ("stack.py", "policy.py"):
+            (stack.STACK_HOME / f).write_text("current = 1\n")
+        stack._latest_stack_commit = lambda: old  # API still reports the previous commit
+        stack._github_api = lambda url, **k: json.dumps({"status": "behind"}).encode()
+        stack._download = lambda url, timeout=30: self.fail("must not download an older commit")
+        ok, msg = stack._update_stack_cli()
+        self.assertTrue(ok)
+        self.assertIn("kept eeeeeee", msg)
+        self.assertEqual((stack.STACK_HOME / "installed-commit").read_text(), new)
+
+    def test_cli_updates_when_newer(self):
+        old, new = "d" * 40, "e" * 40
+        (stack.STACK_HOME / "installed-commit").write_text(old)
+        stack._latest_stack_commit = lambda: new
+        stack._github_api = lambda url, **k: json.dumps({"status": "ahead"}).encode()
+        stack._download = lambda url, timeout=30: b"x = 2\n"
+        ok, msg = stack._update_stack_cli()
+        self.assertTrue(ok)
+        self.assertIn("ddddddd → eeeeeee", msg)
+
+    def test_rate_limit_message(self):
+        import email.message
+        import urllib.error
+        hdrs = email.message.Message()
+        hdrs["x-ratelimit-remaining"] = "0"
+        hdrs["x-ratelimit-reset"] = "1797805400"
+        err = urllib.error.HTTPError("u", 403, "rate limit", hdrs, None)
+        orig = stack.urllib.request.urlopen
+        stack._github_api = self.saved[6]
+        try:
+            stack.urllib.request.urlopen = lambda *a, **k: (_ for _ in ()).throw(err)
+            with self.assertRaises(RuntimeError) as cm:
+                stack._github_api("https://api.github.com/x")
+            self.assertIn("GITHUB_TOKEN", str(cm.exception))
+        finally:
+            stack.urllib.request.urlopen = orig
 
     def test_cli_falls_back_to_main_without_api(self):
         urls = []

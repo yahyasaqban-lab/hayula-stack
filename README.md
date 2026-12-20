@@ -82,7 +82,7 @@ Stock iOS does not have a true Termux equivalent (Apple restricts background dae
 
 ---
 
-## 🛡️ Security & Architecture Roadmap (inspired by [NVIDIA/NOCA](https://github.com/NVIDIA/NOCA))
+## 🛡️ Security & Architecture Roadmap
 
 1. **Deterministic Policy Outside the Model**: LLMs propose actions; code outside the model enforces allow/deny rules (`shell_safety.py`, `perm_cards.py`, Hayula approval policy).
 2. **Isolated Target Sandboxes**: Run untrusted terminal/code tasks in isolated containers (`hayula --sandbox`).

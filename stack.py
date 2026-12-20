@@ -1,0 +1,256 @@
+#!/usr/bin/env python3
+"""hayula-stack — Unified installer, hardware recommender & launcher for:
+  • Uta (coding agent: :8765 API/Web, :8650 A2A, stdio MCP)
+  • Hayula Agents (Arabic-first autonomous agent: :5050 Dashboard)
+  • Local AI Studio / Ollama (local LLM provider: :8080 / :11434)
+
+Zero third-party dependencies — stdlib Python 3.9+ only.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import platform
+import shutil
+import subprocess
+import sys
+import urllib.request
+from pathlib import Path
+
+VERSION = "1.0.0"
+
+HOME = Path.home()
+STACK_HOME = Path(os.environ.get("HAYULA_STACK_HOME", str(HOME / ".hayula-stack")))
+PID_DIR = STACK_HOME / "pids"
+
+SERVICES = {
+    "local_ai_studio": ("Local AI Studio", "http://127.0.0.1:8080/v1/models", 8080),
+    "ollama": ("Ollama", "http://127.0.0.1:11434/api/tags", 11434),
+    "hayula_gateway": ("Hayula Gateway", "http://127.0.0.1:3456/v1/models", 3456),
+    "uta_api": ("Uta API / Web", "http://127.0.0.1:8765/api/health", 8765),
+    "uta_a2a": ("Uta A2A Server", "http://127.0.0.1:8650/health", 8650),
+    "hayula_dash": ("Hayula Dashboard", "http://127.0.0.1:5050/", 5050),
+}
+
+
+def detect_hardware() -> dict:
+    """Detect OS, architecture, CPU cores, total RAM (GB), and GPU hint."""
+    os_name = platform.system().lower()
+    is_termux = bool(os.environ.get("TERMUX_VERSION") or "com.termux" in os.environ.get("PREFIX", ""))
+    if is_termux:
+        os_name = "termux"
+    arch = platform.machine().lower()
+    cpus = os.cpu_count() or 1
+    ram_gb = 8.0
+
+    try:
+        if os_name == "darwin":
+            out = subprocess.check_output(["sysctl", "-n", "hw.memsize"], text=True, timeout=5).strip()
+            ram_gb = int(out) / (1024 ** 3)
+        elif os_name in ("linux", "termux"):
+            with open("/proc/meminfo", encoding="utf-8") as f:
+                for line in f:
+                    if line.startswith("MemTotal:"):
+                        kb = int(line.split()[1])
+                        ram_gb = kb / (1024 ** 2)
+                        break
+        elif os_name == "windows":
+            out = subprocess.check_output(
+                ["powershell", "-NoProfile", "-Command", "(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory"],
+                text=True,
+                timeout=8,
+            ).strip()
+            ram_gb = int(out) / (1024 ** 3)
+    except Exception:
+        pass
+
+    gpu = "CPU"
+    if os_name == "darwin" and "arm" in arch:
+        gpu = "Apple Metal (Unified Memory)"
+    elif shutil.which("nvidia-smi"):
+        gpu = "NVIDIA CUDA"
+    elif shutil.which("rocm-smi"):
+        gpu = "AMD ROCm"
+
+    return {
+        "os": os_name,
+        "arch": arch,
+        "cpus": cpus,
+        "ram_gb": round(ram_gb, 1),
+        "gpu": gpu,
+        "is_termux": is_termux,
+    }
+
+
+def recommend_models(hw: dict) -> list[dict]:
+    """Recommend best local GGUF / Ollama models that fit the detected machine."""
+    ram = hw["ram_gb"]
+    if hw["is_termux"] or ram < 6:
+        return [
+            {"tier": "best", "ollama": "qwen2.5:1.5b", "gguf": "Qwen2.5-1.5B-Instruct Q4_K_M", "ram": "~1.2 GB", "why": "Fastest balanced model for phones / low-RAM devices"},
+            {"tier": "tiny", "ollama": "smollm2:1.7b", "gguf": "SmolLM2-1.7B-Instruct Q4_K_M", "ram": "~1.1 GB", "why": "Very light and responsive on mobile CPU"},
+            {"tier": "code", "ollama": "qwen2.5-coder:1.5b", "gguf": "Qwen2.5-Coder-1.5B Q4_K_M", "ram": "~1.2 GB", "why": "Best tiny coding model"},
+        ]
+    if ram < 12:
+        return [
+            {"tier": "best", "ollama": "qwen2.5:3b", "gguf": "Qwen2.5-3B-Instruct Q4_K_M", "ram": "~2.2 GB", "why": "Strong Arabic + English + tool calling on 8 GB RAM"},
+            {"tier": "code", "ollama": "qwen2.5-coder:3b", "gguf": "Qwen2.5-Coder-3B Q4_K_M", "ram": "~2.2 GB", "why": "Great coding speed on 8 GB laptops"},
+            {"tier": "chat", "ollama": "llama3.2:3b", "gguf": "Llama-3.2-3B-Instruct Q4_K_M", "ram": "~2.2 GB", "why": "Reliable general assistant"},
+        ]
+    if ram < 24:
+        return [
+            {"tier": "best", "ollama": "qwen2.5:7b", "gguf": "Qwen2.5-7B-Instruct Q4_K_M", "ram": "~5.0 GB", "why": "Sweet spot for 16 GB RAM: Arabic, English & tool calling"},
+            {"tier": "code", "ollama": "qwen2.5-coder:7b", "gguf": "Qwen2.5-Coder-7B Q4_K_M", "ram": "~5.0 GB", "why": "Top 7B coding model for Uta"},
+            {"tier": "vision", "ollama": "gemma3:4b", "gguf": "Gemma-3-4B-it Q4_K_M + mmproj", "ram": "~3.5 GB", "why": "Great multimodal/vision option"},
+        ]
+    if ram < 48:
+        return [
+            {"tier": "best", "ollama": "qwen3:14b", "gguf": "Qwen2.5-14B-Instruct Q4_K_M", "ram": "~9.5 GB", "why": "Strong reasoning, coding & Arabic on 24–32 GB RAM"},
+            {"tier": "code", "ollama": "qwen2.5-coder:14b", "gguf": "Qwen2.5-Coder-14B Q4_K_M", "ram": "~9.5 GB", "why": "High-accuracy local coding agent brain"},
+            {"tier": "heavy", "ollama": "qwen3:32b", "gguf": "Qwen2.5-32B-Instruct Q4_K_M", "ram": "~19 GB", "why": "Maximum quality if you have 32 GB+ unified memory"},
+        ]
+    return [
+        {"tier": "best", "ollama": "qwen3:32b", "gguf": "Qwen2.5-32B-Instruct Q4_K_M", "ram": "~19 GB", "why": "Best balance of speed, coding, Arabic & tool calling"},
+        {"tier": "code", "ollama": "qwen2.5-coder:32b", "gguf": "Qwen2.5-Coder-32B Q4_K_M", "ram": "~19 GB", "why": "Flagship local coding model for Uta"},
+        {"tier": "heavy", "ollama": "llama3.3:70b", "gguf": "Llama-3.3-70B-Instruct Q4_K_M", "ram": "~42 GB", "why": "Top-tier local reasoning on 48–64+ GB machines"},
+    ]
+
+
+def check_url(url: str, timeout: float = 1.5) -> bool:
+    try:
+        req = urllib.request.Request(url, method="GET")
+        with urllib.request.urlopen(req, timeout=timeout):
+            return True
+    except Exception:
+        return False
+
+
+def cmd_recommend(_args) -> int:
+    hw = detect_hardware()
+    recs = recommend_models(hw)
+    print(f"\n🖥️  Hardware: {hw['os']} ({hw['arch']}) · {hw['cpus']} cores · {hw['ram_gb']} GB RAM · {hw['gpu']}\n")
+    print("🎯 Recommended Local Models:")
+    for r in recs:
+        print(f"  [{r['tier']:<6}] {r['ollama']:<22} {r['ram']:<10} — {r['why']}")
+        print(f"           GGUF (Local AI Studio): {r['gguf']}")
+    print(f"\n💡 To pull the top pick with Ollama:  ollama pull {recs[0]['ollama']}\n")
+    return 0
+
+
+def cmd_status(_args) -> int:
+    print("\n📡 Hayula Stack Service Status:")
+    print("  " + "─" * 52)
+    for key, (label, url, port) in SERVICES.items():
+        up = check_url(url)
+        dot = "🟢 online " if up else "⚪ offline"
+        print(f"  {label:<20} :{port:<5}  {dot}  ({url})")
+    print()
+    return 0
+
+
+def cmd_doctor(_args) -> int:
+    hw = detect_hardware()
+    recs = recommend_models(hw)
+    print(f"\n🩺 Hayula Stack Doctor v{VERSION}")
+    print("  " + "─" * 52)
+    print(f"  OS / Arch       : {hw['os']} / {hw['arch']} ({hw['cpus']} cores, {hw['ram_gb']} GB RAM)")
+    print(f"  Accelerator     : {hw['gpu']}")
+    print(f"  Best Local Model: {recs[0]['ollama']} ({recs[0]['gguf']})")
+    print("\n  CLIs Installed:")
+    for tool in ("python3", "git", "curl", "ollama", "uta", "hayula"):
+        found = shutil.which(tool)
+        print(f"    {tool:<12}: {'✓ ' + found if found else '— missing'}")
+    cmd_status(None)
+    return 0
+
+
+def cmd_integrate(_args) -> int:
+    """Wire Uta MCP tools into Hayula Agents and link shared config."""
+    uta = shutil.which("uta")
+    if not uta:
+        print("✗ `uta` command not found. Run install.sh / install.ps1 first.")
+        return 1
+    rc = subprocess.call([uta, "integrate"])
+    if rc == 0:
+        print("✅ Integrated Uta MCP tools into Hayula Agents config!")
+    return rc
+
+
+def _start_bg(name: str, cmd: list[str], env: dict | None = None) -> None:
+    PID_DIR.mkdir(parents=True, exist_ok=True)
+    log_path = PID_DIR / f"{name}.log"
+    with open(log_path, "ab") as log:
+        proc = subprocess.Popen(cmd, stdout=log, stderr=log, env=env, start_new_session=True)
+    (PID_DIR / f"{name}.pid").write_text(str(proc.pid), encoding="utf-8")
+    print(f"  ▶ Started {name} (PID {proc.pid}) — log: {log_path}")
+
+
+def cmd_up(args) -> int:
+    env = os.environ.copy()
+    uta = shutil.which("uta")
+    hayula = shutil.which("hayula")
+    if args.base_url:
+        env["OPENAI_BASE_URL"] = args.base_url
+    if uta and not check_url(SERVICES["uta_api"][1]):
+        api_cmd = [uta, "api"]
+        if args.base_url:
+            api_cmd += ["--base-url", args.base_url]
+        if args.model:
+            api_cmd += ["--model", args.model]
+        _start_bg("uta-api", api_cmd, env=env)
+    if uta and not check_url(SERVICES["uta_a2a"][1]):
+        _start_bg("uta-a2a", [uta, "a2a"], env=env)
+    if hayula and not check_url(SERVICES["hayula_dash"][1]):
+        _start_bg("hayula-dashboard", [hayula, "dashboard"], env=env)
+    print("\n✅ Stack launch triggered. Check status with:  hayula-stack status\n")
+    return 0
+
+
+def cmd_stop(_args) -> int:
+    if not PID_DIR.exists():
+        print("No background stack PIDs found.")
+        return 0
+    for pid_file in sorted(PID_DIR.glob("*.pid")):
+        name = pid_file.stem
+        try:
+            pid = int(pid_file.read_text(encoding="utf-8").strip())
+            os.kill(pid, 15)
+            print(f"  ■ Stopped {name} (PID {pid})")
+        except Exception:
+            print(f"  ○ {name} already stopped")
+        pid_file.unlink(missing_ok=True)
+    return 0
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(
+        prog="hayula-stack",
+        description="Unified installer, hardware model recommender & launcher for Uta + Hayula Agents + Local AI Studio.",
+    )
+    p.add_argument("-V", "--version", action="version", version=f"hayula-stack {VERSION}")
+    sub = p.add_subparsers(dest="cmd")
+
+    sub.add_parser("doctor", help="Inspect hardware, installed CLIs, and running services")
+    sub.add_parser("recommend", help="Recommend the best local model for this machine")
+    sub.add_parser("status", help="Show live status of all stack endpoints")
+    sub.add_parser("integrate", help="Register Uta MCP tools into Hayula Agents")
+    p_up = sub.add_parser("up", help="Start Uta API, Uta A2A, and Hayula Dashboard")
+    p_up.add_argument("--base-url", default="", help="Override local LLM base URL (e.g. http://localhost:8080/v1)")
+    p_up.add_argument("--model", default="", help="Override model name")
+    sub.add_parser("stop", help="Stop background services started by `hayula-stack up`")
+
+    args = p.parse_args()
+    handlers = {
+        "doctor": cmd_doctor,
+        "recommend": cmd_recommend,
+        "status": cmd_status,
+        "integrate": cmd_integrate,
+        "up": cmd_up,
+        "stop": cmd_stop,
+    }
+    return handlers.get(args.cmd or "doctor", cmd_doctor)(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -108,13 +108,14 @@ class UpdateTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.saved = (stack.STACK_HOME, stack._download, stack.shutil.which, stack.subprocess.call,
-                      stack.subprocess.check_output)
+                      stack.subprocess.check_output, stack._latest_stack_commit)
+        stack._latest_stack_commit = lambda: ""
         stack.STACK_HOME = Path(self.tmp.name)
         self.calls = []
 
     def tearDown(self):
         (stack.STACK_HOME, stack._download, stack.shutil.which, stack.subprocess.call,
-         stack.subprocess.check_output) = self.saved
+         stack.subprocess.check_output, stack._latest_stack_commit) = self.saved
         self.tmp.cleanup()
 
     def fake_hayula(self, installed, body, tag="v3.2.0"):
@@ -130,6 +131,35 @@ class UpdateTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("does not compile", msg)
         self.assertEqual((stack.STACK_HOME / "stack.py").read_text(), "current")
+
+    def test_cli_files_come_from_one_pinned_commit(self):
+        sha = "b" * 40
+        stack._latest_stack_commit = lambda: sha
+        urls = []
+        stack._download = lambda url, timeout=30: urls.append(url) or b"x = 1\n"
+        ok, msg = stack._update_stack_cli()
+        self.assertTrue(ok, msg)
+        self.assertEqual(urls, [f"{stack.RAW_ROOT}/{sha}/stack.py", f"{stack.RAW_ROOT}/{sha}/policy.py"])
+        self.assertEqual((stack.STACK_HOME / "installed-commit").read_text().strip(), sha)
+
+    def test_cli_same_commit_downloads_nothing(self):
+        sha = "c" * 40
+        for f in ("stack.py", "policy.py"):
+            (stack.STACK_HOME / f).write_text("x = 1\n")
+        (stack.STACK_HOME / "installed-commit").write_text(sha)
+        stack._latest_stack_commit = lambda: sha
+        stack._download = lambda url, timeout=30: self.fail("should not download")
+        ok, msg = stack._update_stack_cli()
+        self.assertTrue(ok)
+        self.assertIn("already up to date", msg)
+
+    def test_cli_falls_back_to_main_without_api(self):
+        urls = []
+        stack._download = lambda url, timeout=30: urls.append(url) or b"x = 1\n"
+        ok, msg = stack._update_stack_cli()
+        self.assertTrue(ok)
+        self.assertTrue(all("/main/" in u for u in urls), urls)
+        self.assertFalse((stack.STACK_HOME / "installed-commit").exists())
 
     def test_hayula_upgrade_uses_release_checksum(self):
         sha = "a" * 64

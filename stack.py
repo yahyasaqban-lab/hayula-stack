@@ -491,6 +491,31 @@ def cmd_menu(_args) -> int:
             print("  Please enter a number from 0 to 9.")
 
 
+def cmd_update(_args) -> int:
+    """Update Uta, Hayula Agents, and hayula-stack in one command."""
+    print("\n🔄 Updating Hayula Stack...")
+    uta_app = Path(os.environ.get("UTA_HOME", str(HOME / ".uta"))) / "app"
+    if (uta_app / ".git").is_dir():
+        print("  → Updating Uta...")
+        subprocess.call(["git", "-C", str(uta_app), "pull", "--ff-only"])
+    stack_home = STACK_HOME
+    if shutil.which("curl"):
+        print("  → Updating hayula-stack CLI...")
+        subprocess.call([
+            "curl", "-fsSL",
+            "https://raw.githubusercontent.com/yahyasaqban-lab/hayula-stack/main/stack.py",
+            "-o", str(stack_home / "stack.py"),
+        ])
+    hayula_app = Path(os.environ.get("HAYULA_HOME", str(HOME / "hayula-agents"))) / "app"
+    if (hayula_app / ".git").is_dir():
+        print("  → Updating Hayula Agents...")
+        subprocess.call(["git", "-C", str(hayula_app), "pull", "--ff-only"])
+    else:
+        print("  → Hayula Agents: run `hayula update` or re-run install.sh to upgrade.")
+    print("✅ Update complete!\n")
+    return 0
+
+
 def main() -> int:
     p = argparse.ArgumentParser(
         prog="hayula-stack",
@@ -509,6 +534,7 @@ def main() -> int:
     p_up = sub.add_parser("up", help="Start Uta API, Uta A2A, and Hayula Dashboard")
     p_up.add_argument("--base-url", default="", help="Override local LLM base URL (e.g. http://localhost:8080/v1)")
     p_up.add_argument("--model", default="", help="Override model name")
+    sub.add_parser("update", help="Update Uta, Hayula Agents, and hayula-stack")
     sub.add_parser("stop", help="Stop background services started by `hayula-stack up`")
 
     args = p.parse_args()
@@ -521,6 +547,7 @@ def main() -> int:
         "status": cmd_status,
         "integrate": cmd_integrate,
         "up": cmd_up,
+        "update": cmd_update,
         "stop": cmd_stop,
     }
     default_cmd = "menu" if sys.stdin.isatty() else "doctor"

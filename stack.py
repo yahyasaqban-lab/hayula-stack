@@ -145,6 +145,9 @@ def cmd_status(_args) -> int:
         up = check_url(url)
         dot = "🟢 online " if up else "⚪ offline"
         print(f"  {label:<20} :{port:<5}  {dot}  ({url})")
+    dash_url = _find_hayula_url()
+    if dash_url and check_url(SERVICES["hayula_dash"][1]):
+        print(f"\n  🔗 Open Hayula Dashboard: {dash_url}")
     print()
     return 0
 
@@ -186,6 +189,20 @@ def _start_bg(name: str, cmd: list[str], env: dict | None = None) -> None:
     print(f"  ▶ Started {name} (PID {proc.pid}) — log: {log_path}")
 
 
+def _find_hayula_url() -> str | None:
+    """Extract the latest http://.../#token=... URL from the background hayula-dashboard log."""
+    import re
+    log_path = PID_DIR / "hayula-dashboard.log"
+    if not log_path.is_file():
+        return None
+    try:
+        text = log_path.read_text(encoding="utf-8", errors="replace")
+        matches = re.findall(r"http://127\.0\.0\.1:\d+/#token=[A-Za-z0-9_-]+", text)
+        return matches[-1] if matches else None
+    except OSError:
+        return None
+
+
 def cmd_up(args) -> int:
     env = os.environ.copy()
     uta = shutil.which("uta")
@@ -203,6 +220,14 @@ def cmd_up(args) -> int:
         _start_bg("uta-a2a", [uta, "a2a"], env=env)
     if hayula and not check_url(SERVICES["hayula_dash"][1]):
         _start_bg("hayula-dashboard", [hayula, "dashboard"], env=env)
+        import time
+        for _ in range(8):
+            if _find_hayula_url():
+                break
+            time.sleep(0.5)
+    dash_url = _find_hayula_url()
+    if dash_url:
+        print(f"\n  🔗 Hayula Dashboard link (with auto-token):\n     {dash_url}")
     print("\n✅ Stack launch triggered. Check status with:  hayula-stack status\n")
     return 0
 

@@ -29,11 +29,16 @@ irm https://raw.githubusercontent.com/yahyasaqban-lab/hayula-stack/main/install.
 ## 🚀 Usage
 
 ```bash
+hayula-stack              # Open interactive launcher menu (Uta, Hayula, Dashboard, Tokens, Doctor)
+hayula-stack auto         # Zero-config: detect hardware, install/start Ollama, pull best model & launch all
 hayula-stack doctor       # Hardware report, best model pick, installed CLIs & live port status
 hayula-stack recommend    # Best Ollama / GGUF models that fit your RAM & GPU
+hayula-stack secrets      # Set Telegram/Discord bot tokens & cloud API keys (mode 0600)
+hayula-stack policy       # Show deterministic policy, hard budgets & audit log (`--check "<cmd>"`)
 hayula-stack integrate    # Register Uta's 22 MCP tools into Hayula Agents
 hayula-stack up           # Start Uta API (:8765), Uta A2A (:8650), and Hayula Dashboard (:5050)
-hayula-stack status       # Live status across :8080, :11434, :3456, :8765, :8650, :5050
+hayula-stack status       # Live status across :8080, :11434, :3456, :8765, :8650, :5050 (+ Dashboard link)
+hayula-stack update       # Update Uta, Hayula Agents, and hayula-stack together
 hayula-stack stop         # Stop background services started by `hayula-stack up`
 ```
 

@@ -22,7 +22,9 @@ irm https://raw.githubusercontent.com/yahyasaqban-lab/hayula-agents/main/install
 # 3. Install hayula-stack CLI
 Write-Host '3/4 · Installing hayula-stack orchestrator...'
 $StackPy = Join-Path $StackHome 'stack.py'
-Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/yahyasaqban-lab/hayula-stack/main/stack.py' -OutFile $StackPy -UseBasicParsing
+foreach ($f in 'stack.py', 'policy.py') {
+    Invoke-WebRequest -Uri "https://raw.githubusercontent.com/yahyasaqban-lab/hayula-stack/main/$f" -OutFile (Join-Path $StackHome $f) -UseBasicParsing
+}
 
 $Wrapper = Join-Path $BinDir 'hayula-stack.cmd'
 Set-Content -Path $Wrapper -Value "@echo off`r`npython `"$StackPy`" %*"

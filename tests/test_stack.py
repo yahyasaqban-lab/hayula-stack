@@ -1,0 +1,104 @@
+"""Stdlib-only tests: python3 -m unittest discover -s tests"""
+import json
+import os
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+import stack  # noqa: E402
+
+
+def hw(ram, termux=False):
+    return {"os": "darwin", "arch": "arm64", "cpus": 8, "ram_gb": ram, "gpu": "x", "is_termux": termux}
+
+
+class RecommendTests(unittest.TestCase):
+    def test_tiers(self):
+        self.assertEqual(stack.recommend_models(hw(8, termux=True))[0]["ollama"], "qwen2.5:1.5b")
+        self.assertEqual(stack.recommend_models(hw(16))[0]["ollama"], "qwen2.5:7b")
+        self.assertEqual(stack.recommend_models(hw(24))[0]["ollama"], "qwen3:14b")
+        self.assertEqual(stack.recommend_models(hw(64))[0]["ollama"], "qwen3:32b")
+
+    def test_no_32b_on_24gb(self):
+        names = [r["ollama"] for r in stack.recommend_models(hw(24))]
+        self.assertNotIn("qwen3:32b", names)
+        self.assertIn("qwen3:32b", [r["ollama"] for r in stack.recommend_models(hw(32))])
+
+    def test_gguf_family_matches_ollama(self):
+        for ram in (24, 32, 64):
+            for r in stack.recommend_models(hw(ram)):
+                if r["ollama"].startswith("qwen3:"):
+                    self.assertTrue(r["gguf"].startswith("Qwen3-"), r)
+
+
+class BackgroundProcessTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.old = stack.PID_DIR
+        stack.PID_DIR = Path(self.tmp.name) / "pids"
+
+    def tearDown(self):
+        stack.PID_DIR = self.old
+        self.tmp.cleanup()
+
+    @unittest.skipIf(os.name == "nt", "POSIX permissions")
+    def test_logs_and_dir_are_private(self):
+        stack._start_bg("t", [sys.executable, "-c", "print('http://127.0.0.1:5050/#token=abc')"])
+        time.sleep(0.5)
+        self.assertEqual(stat.S_IMODE(stack.PID_DIR.stat().st_mode), 0o700)
+        self.assertEqual(stat.S_IMODE((stack.PID_DIR / "t.log").stat().st_mode), 0o600)
+
+    @unittest.skipIf(os.name == "nt", "POSIX process groups")
+    def test_stop_kills_started_process(self):
+        stack._start_bg("sleeper", [sys.executable, "-c", "import time; time.sleep(60)"])
+        pid = json.loads((stack.PID_DIR / "sleeper.pid").read_text())["pid"]
+        stack.cmd_stop(None)
+        for _ in range(50):
+            if subprocess.call(["ps", "-p", str(pid)], stdout=subprocess.DEVNULL) != 0:
+                break
+            time.sleep(0.1)
+        else:
+            self.fail("process still running")
+        self.assertFalse((stack.PID_DIR / "sleeper.pid").exists())
+
+    @unittest.skipIf(os.name == "nt", "POSIX")
+    def test_stop_skips_reused_pid(self):
+        # This PID is alive, but runs a different program from the one recorded.
+        victim = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)
+        try:
+            stack.PID_DIR.mkdir(parents=True)
+            (stack.PID_DIR / "uta-api.pid").write_text(str(victim.pid))  # old plain format
+            stack.cmd_stop(None)
+            time.sleep(0.3)
+            self.assertIsNone(victim.poll(), "unrelated process was killed")
+        finally:
+            victim.kill()
+            victim.wait()
+
+
+class InstalledLayoutTests(unittest.TestCase):
+    def test_policy_command_works_from_install_dir(self):
+        with tempfile.TemporaryDirectory() as d:
+            for f in ("stack.py", "policy.py"):
+                (Path(d) / f).write_text((ROOT / f).read_text(encoding="utf-8"), encoding="utf-8")
+            env = dict(os.environ, HAYULA_STACK_HOME=str(Path(d) / "home"))
+            out = subprocess.run([sys.executable, "-I", str(Path(d) / "stack.py"), "policy", "--check", "rm -rf /"],
+                                 capture_output=True, text=True, env=env)
+            self.assertEqual(out.returncode, 2, out.stderr)
+            self.assertIn("DENY", out.stdout)
+
+    def test_installers_ship_policy(self):
+        self.assertIn("policy.py", (ROOT / "install.sh").read_text(encoding="utf-8"))
+        self.assertIn("policy.py", (ROOT / "install.ps1").read_text(encoding="utf-8-sig"))
+        self.assertIn("policy.py", (ROOT / "stack.py").read_text(encoding="utf-8"))
+
+
+if __name__ == "__main__":
+    unittest.main()

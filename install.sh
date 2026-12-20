@@ -47,11 +47,13 @@ if [[ -n "${BASH_SOURCE[0]:-}" && -f "${BASH_SOURCE[0]}" ]]; then
   SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 fi
 
-if [[ -n "$SCRIPT_DIR" && -f "$SCRIPT_DIR/stack.py" ]]; then
-  cp "$SCRIPT_DIR/stack.py" "$STACK_HOME/stack.py"
-else
-  curl -fsSL https://raw.githubusercontent.com/yahyasaqban-lab/hayula-stack/main/stack.py -o "$STACK_HOME/stack.py"
-fi
+for f in stack.py policy.py; do
+  if [[ -n "$SCRIPT_DIR" && -f "$SCRIPT_DIR/$f" ]]; then
+    cp "$SCRIPT_DIR/$f" "$STACK_HOME/$f"
+  else
+    curl -fsSL "https://raw.githubusercontent.com/yahyasaqban-lab/hayula-stack/main/$f" -o "$STACK_HOME/$f"
+  fi
+done
 
 cat > "$BIN_DIR/hayula-stack" << EOF
 #!/usr/bin/env bash

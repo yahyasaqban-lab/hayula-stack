@@ -491,6 +491,30 @@ def cmd_menu(_args) -> int:
             print("  Please enter a number from 0 to 9.")
 
 
+def cmd_policy(args) -> int:
+    """Show deterministic policy/budgets or check a command against it."""
+    import policy as pol_mod
+
+    pol_path = pol_mod.save_default_policy()
+    pol = pol_mod.load_policy()
+    if args.check:
+        res = pol_mod.check_command(args.check, pol)
+        pol_mod.audit_log("cli", "policy.check", args.check, res["decision"], res["reason"])
+        icon = {"allow": "🟢", "ask": "🟡", "deny": "🔴"}.get(res["decision"], "⚪")
+        print(f"{icon} {res['decision'].upper()} — {res['reason']}")
+        return 0 if res["decision"] != "deny" else 2
+
+    b = pol.get("budgets", {})
+    print(f"\n🛡️  Hayula Stack Policy ({pol_path})")
+    print("  " + "─" * 52)
+    print(f"  Budgets      : max_steps={b.get('max_steps')} · max_tokens={b.get('max_tokens')} · max_seconds={b.get('max_seconds')}")
+    print(f"  Deny rules   : {len(pol.get('commands', {}).get('deny_patterns', []))}")
+    print(f"  Ask rules    : {len(pol.get('commands', {}).get('ask_patterns', []))}")
+    print(f"  Audit log    : {pol_mod.AUDIT_FILE}")
+    print("\n  Test any command:  hayula-stack policy --check \"rm -rf /\"\n")
+    return 0
+
+
 def cmd_update(_args) -> int:
     """Update Uta, Hayula Agents, and hayula-stack in one command."""
     print("\n🔄 Updating Hayula Stack...")
@@ -535,6 +559,8 @@ def main() -> int:
     p_up.add_argument("--base-url", default="", help="Override local LLM base URL (e.g. http://localhost:8080/v1)")
     p_up.add_argument("--model", default="", help="Override model name")
     sub.add_parser("update", help="Update Uta, Hayula Agents, and hayula-stack")
+    p_pol = sub.add_parser("policy", help="Show or test deterministic policy, budgets & audit log")
+    p_pol.add_argument("--check", default="", help="Check a command against deny/ask/allow policy rules")
     sub.add_parser("stop", help="Stop background services started by `hayula-stack up`")
 
     args = p.parse_args()
@@ -548,6 +574,7 @@ def main() -> int:
         "integrate": cmd_integrate,
         "up": cmd_up,
         "update": cmd_update,
+        "policy": cmd_policy,
         "stop": cmd_stop,
     }
     default_cmd = "menu" if sys.stdin.isatty() else "doctor"

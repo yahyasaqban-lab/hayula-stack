@@ -301,6 +301,73 @@ def cmd_auto(_args) -> int:
     return 0
 
 
+def cmd_menu(_args) -> int:
+    """Friendly interactive launcher menu for beginners."""
+    if not sys.stdin.isatty():
+        return cmd_doctor(_args)
+
+    while True:
+        print("\n╔══════════════════════════════════════════════════╗")
+        print("║          🐉 Hayula Stack — Launcher Menu         ║")
+        print("╠══════════════════════════════════════════════════╣")
+        print("║  1) 💬 Chat with Uta (AI coding agent)           ║")
+        print("║  2) 🤖 Start Hayula Agents (interactive chat)    ║")
+        print("║  3) 🌐 Open Hayula Dashboard (:5050)             ║")
+        print("║  4) 🚀 Auto-Setup & Start All (best local model) ║")
+        print("║  5) ⚙️  Configure Uta (model / keys / gateways)   ║")
+        print("║  6) ⚙️  Configure Hayula Agents                   ║")
+        print("║  7) 🩺 Doctor & Live Status                      ║")
+        print("║  8) ■  Stop Background Services                  ║")
+        print("║  0) Exit                                         ║")
+        print("╚══════════════════════════════════════════════════╝")
+        try:
+            choice = input("  Choose [0-8]: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return 0
+
+        if choice == "0" or choice.lower() in ("q", "exit", "quit"):
+            return 0
+        if choice == "1":
+            uta = shutil.which("uta")
+            if uta:
+                subprocess.call([uta])
+            else:
+                print("  ✗ `uta` not found. Run install.sh / install.ps1.")
+        elif choice == "2":
+            hayula = shutil.which("hayula")
+            if hayula:
+                subprocess.call([hayula, "-i"])
+            else:
+                print("  ✗ `hayula` not found. Run install.sh / install.ps1.")
+        elif choice == "3":
+            hayula = shutil.which("hayula")
+            if hayula:
+                subprocess.call([hayula, "dashboard"])
+            else:
+                print("  ✗ `hayula` not found. Run install.sh / install.ps1.")
+        elif choice == "4":
+            cmd_auto(_args)
+        elif choice == "5":
+            uta = shutil.which("uta")
+            if uta:
+                subprocess.call([uta, "setup"])
+            else:
+                print("  ✗ `uta` not found.")
+        elif choice == "6":
+            hayula = shutil.which("hayula")
+            if hayula:
+                subprocess.call([hayula, "setup"])
+            else:
+                print("  ✗ `hayula` not found.")
+        elif choice == "7":
+            cmd_doctor(_args)
+        elif choice == "8":
+            cmd_stop(_args)
+        else:
+            print("  Please enter a number from 0 to 8.")
+
+
 def main() -> int:
     p = argparse.ArgumentParser(
         prog="hayula-stack",
@@ -309,6 +376,7 @@ def main() -> int:
     p.add_argument("-V", "--version", action="version", version=f"hayula-stack {VERSION}")
     sub = p.add_subparsers(dest="cmd")
 
+    sub.add_parser("menu", help="Interactive launcher menu (default in a terminal)")
     sub.add_parser("doctor", help="Inspect hardware, installed CLIs, and running services")
     sub.add_parser("recommend", help="Recommend the best local model for this machine")
     sub.add_parser("auto", help="Zero-config setup: install/start Ollama, pull best model, configure & launch all")
@@ -321,6 +389,7 @@ def main() -> int:
 
     args = p.parse_args()
     handlers = {
+        "menu": cmd_menu,
         "doctor": cmd_doctor,
         "recommend": cmd_recommend,
         "auto": cmd_auto,
@@ -329,7 +398,8 @@ def main() -> int:
         "up": cmd_up,
         "stop": cmd_stop,
     }
-    return handlers.get(args.cmd or "doctor", cmd_doctor)(args)
+    default_cmd = "menu" if sys.stdin.isatty() else "doctor"
+    return handlers.get(args.cmd or default_cmd, cmd_doctor)(args)
 
 
 if __name__ == "__main__":

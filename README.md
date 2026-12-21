@@ -12,6 +12,16 @@ One command to install, integrate, and launch the entire **HayulaLab local AI ec
 
 ---
 
+## 📸 Screenshots
+
+| Uta + Hayula Stack on Android (Termux · 106 tok/s) | Hayula Dashboard (Arabic Mobile) |
+| :---: | :---: |
+| ![Uta running on Android Termux](screenshots/termux-uta-live.jpg) | ![Hayula Dashboard Mobile](screenshots/hayula-dashboard-mobile.jpg) |
+
+![Hayula Dashboard Desktop Settings](screenshots/hayula-dashboard-desktop.jpg)
+
+---
+
 ## ⚡ One-Command Install
 
 ```bash

@@ -9,6 +9,8 @@ Zero third-party dependencies — stdlib Python 3.9+ only.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import io
 import json
 import os
 import platform
@@ -19,6 +21,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import zipfile
 from pathlib import Path
 
 VERSION = "1.0.0"
@@ -509,10 +512,11 @@ def cmd_menu(_args) -> int:
         print("║  7) 🔑 Bot Tokens & API Keys (Telegram/Discord)  ║")
         print("║  8) 🩺 Doctor & Live Status                      ║")
         print("║  9) ■  Stop Background Services                  ║")
+        print("║ 10) 🔄 Update All (Uta, Hayula Agents & Stack)   ║")
         print("║  0) Exit                                         ║")
         print("╚══════════════════════════════════════════════════╝")
         try:
-            choice = input("  Choose [0-9]: ").strip()
+            choice = input("  Choose [0-10]: ").strip()
         except (EOFError, KeyboardInterrupt):
             print()
             return 0
@@ -557,8 +561,10 @@ def cmd_menu(_args) -> int:
             cmd_doctor(_args)
         elif choice == "9":
             cmd_stop(_args)
+        elif choice.lower() in ("10", "u", "update", "upgrade"):
+            cmd_update(_args)
         else:
-            print("  Please enter a number from 0 to 9.")
+            print("  Please enter a number from 0 to 10.")
 
 
 def cmd_policy(args) -> int:
@@ -612,6 +618,12 @@ def _github_api(url: str, accept: str = "application/vnd.github+json", timeout: 
                                "or set GITHUB_TOKEN") from None
         raise
 HAYULA_RELEASES_API = "https://api.github.com/repos/yahyasaqban-lab/hayula-agents/releases/latest"
+UTA_MAIN_API = "https://api.github.com/repos/yahyasaqban-lab/uta/commits/main"
+UTA_ARCHIVE_ROOT = "https://github.com/yahyasaqban-lab/uta/archive"
+UTA_COMMIT_FILE = ".installed-commit"
+HAYULA_MAIN_API = "https://api.github.com/repos/yahyasaqban-lab/hayula-agents/commits/main"
+HAYULA_ARCHIVE_ROOT = "https://github.com/yahyasaqban-lab/hayula-agents/archive"
+HAYULA_COMMIT_FILE = "hayula-installed-commit"
 
 
 def _git_head(repo: Path) -> str:
@@ -622,12 +634,65 @@ def _git_head(repo: Path) -> str:
         return ""
 
 
+def _latest_repo_commit(api_url: str) -> str:
+    """Resolve the latest 40-char commit SHA from a GitHub commits/main endpoint, or ''."""
+    try:
+        sha = _github_api(api_url, accept="application/vnd.github.sha").decode("ascii", "replace").strip()
+    except Exception:
+        return ""
+    return sha if re.fullmatch(r"[0-9a-f]{40}", sha) else ""
+
+
 def _update_uta() -> tuple[bool, str]:
     uta_app = Path(os.environ.get("UTA_HOME", str(HOME / ".uta"))) / "app"
     if not (uta_app / ".git").is_dir():
-        if uta_app.is_dir():
-            return False, f"{uta_app} is not a git checkout — re-run the Uta installer to upgrade"
-        return False, "Uta is not installed (no ~/.uta/app)"
+        if not uta_app.is_dir():
+            return False, "Uta is not installed (no ~/.uta/app)"
+        commit_file = uta_app / UTA_COMMIT_FILE
+        installed = commit_file.read_text(encoding="utf-8").strip() if commit_file.is_file() else ""
+        sha = _latest_repo_commit(UTA_MAIN_API)
+        if sha and installed == sha:
+            return True, f"already up to date ({sha[:7]})"
+        zip_url = f"{UTA_ARCHIVE_ROOT}/{sha}.zip" if sha else f"{UTA_ARCHIVE_ROOT}/refs/heads/main.zip"
+        try:
+            data = _download(zip_url, timeout=60)
+        except Exception as e:
+            return False, f"could not download Uta archive ({e})"
+        tmp_dir = uta_app.parent / ".uta-update-tmp"
+        backup_dir = uta_app.parent / ".uta-app-old"
+        if tmp_dir.exists():
+            shutil.rmtree(tmp_dir)
+        tmp_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            tmp_root = tmp_dir.resolve()
+            with zipfile.ZipFile(io.BytesIO(data)) as zf:
+                for member in zf.infolist():
+                    target = (tmp_root / member.filename).resolve()
+                    if target != tmp_root and tmp_root not in target.parents:
+                        raise ValueError(f"Unsafe path in archive: {member.filename}")
+                zf.extractall(tmp_root)
+            entries = [p for p in tmp_dir.iterdir() if p.is_dir()]
+            if not entries:
+                return False, "downloaded Uta archive was empty"
+            extracted_root = entries[0]
+            if sha:
+                (extracted_root / UTA_COMMIT_FILE).write_text(sha + "\n", encoding="utf-8")
+            if backup_dir.exists():
+                shutil.rmtree(backup_dir)
+            os.replace(uta_app, backup_dir)
+            try:
+                os.replace(extracted_root, uta_app)
+            except Exception:
+                os.replace(backup_dir, uta_app)
+                raise
+            shutil.rmtree(backup_dir, ignore_errors=True)
+        except Exception as e:
+            return False, f"HTTPS zip upgrade failed ({e}); kept existing {uta_app}"
+        finally:
+            if tmp_dir.exists():
+                shutil.rmtree(tmp_dir, ignore_errors=True)
+        prefix = f"{installed[:7]} → " if installed and sha else ""
+        return True, f"{prefix}updated via HTTPS ({sha[:7] if sha else 'main'})"
     if not shutil.which("git"):
         return False, "git is not installed"
     before = _git_head(uta_app)
@@ -650,11 +715,7 @@ def _latest_stack_commit() -> str:
     raw.githubusercontent.com caches /main/ for up to 5 minutes per edge, so right
     after a push different requests can get different versions. Files fetched by
     commit SHA never change, so every file comes from the same commit."""
-    try:
-        sha = _github_api(STACK_MAIN_API, accept="application/vnd.github.sha").decode("ascii", "replace").strip()
-    except Exception:
-        return ""
-    return sha if re.fullmatch(r"[0-9a-f]{40}", sha) else ""
+    return _latest_repo_commit(STACK_MAIN_API)
 
 
 def _is_older(candidate: str, installed: str) -> bool:
@@ -714,11 +775,31 @@ def _version_tuple(v: str) -> tuple[int, ...]:
     return tuple(int(x) for x in re.findall(r"\d+", v)[:3])
 
 
-def _update_hayula() -> tuple[bool, str]:
-    """Upgrade Hayula Agents to its latest release with the checksum from the release notes."""
+def _update_hayula(edge: bool = False) -> tuple[bool, str]:
+    """Upgrade Hayula Agents to its latest release (or latest main commit when edge=True)."""
     hayula = shutil.which("hayula")
     if not hayula:
         return False, "`hayula` not found — re-run install.sh / install.ps1"
+    use_edge = edge or os.environ.get("HAYULA_UPDATE_CHANNEL", "").strip().lower() == "main"
+    if use_edge:
+        sha = _latest_repo_commit(HAYULA_MAIN_API)
+        if not sha:
+            return False, "could not resolve Hayula main commit from GitHub API"
+        commit_file = STACK_HOME / HAYULA_COMMIT_FILE
+        installed_sha = commit_file.read_text(encoding="utf-8").strip() if commit_file.is_file() else ""
+        if installed_sha == sha:
+            return True, f"already up to date (main@{sha[:7]})"
+        try:
+            tar_bytes = _download(f"{HAYULA_ARCHIVE_ROOT}/{sha}.tar.gz", timeout=60)
+        except Exception as e:
+            return False, f"could not download Hayula main@{sha[:7]} ({e})"
+        digest = hashlib.sha256(tar_bytes).hexdigest()
+        rc = subprocess.call([hayula, "update", "--ref", sha, "--sha256", digest])
+        if rc != 0:
+            return False, f"`hayula update --ref {sha}` failed (exit {rc})"
+        STACK_HOME.mkdir(parents=True, exist_ok=True)
+        commit_file.write_text(sha + "\n", encoding="utf-8")
+        return True, f"updated to main@{sha[:7]} (checksum verified)"
     try:
         out = subprocess.check_output([hayula, "--version"], text=True, stderr=subprocess.STDOUT, timeout=30)
         installed = re.search(r"\d+\.\d+\.\d+", out).group(0)
@@ -730,7 +811,7 @@ def _update_hayula() -> tuple[bool, str]:
         return False, f"could not reach GitHub releases ({e})"
     tag = rel.get("tag_name", "")
     if installed and tag and _version_tuple(tag) <= _version_tuple(installed):
-        return True, f"already up to date (v{installed})"
+        return True, f"already up to date (v{installed}) (use --edge for latest main)"
     m = re.search(r"--ref\s+(\S+)\s+--sha256\s+([0-9a-fA-F]{64})", rel.get("body") or "")
     if not m or m.group(1) != tag:
         return False, (f"release {tag} has no checksum in its notes — not installing it unverified; "
@@ -741,11 +822,13 @@ def _update_hayula() -> tuple[bool, str]:
     return True, f"v{installed or '?'} → {tag} (checksum verified)"
 
 
-def cmd_update(_args) -> int:
+def cmd_update(args) -> int:
     """Update Uta, Hayula Agents, and hayula-stack in one command."""
     print("\n🔄 Updating Hayula Stack...")
+    edge = bool(getattr(args, "edge", False))
+    hayula_fn = (lambda: _update_hayula(edge=True)) if edge else _update_hayula
     results = []
-    for label, fn in (("Uta", _update_uta), ("hayula-stack CLI", _update_stack_cli), ("Hayula Agents", _update_hayula)):
+    for label, fn in (("Uta", _update_uta), ("hayula-stack CLI", _update_stack_cli), ("Hayula Agents", hayula_fn)):
         print(f"  → {label}...")
         try:
             ok, msg = fn()
@@ -778,7 +861,8 @@ def main() -> int:
     p_up = sub.add_parser("up", help="Start Uta API, Uta A2A, and Hayula Dashboard")
     p_up.add_argument("--base-url", default="", help="Override local LLM base URL (e.g. http://localhost:8080/v1)")
     p_up.add_argument("--model", default="", help="Override model name")
-    sub.add_parser("update", help="Update Uta, Hayula Agents, and hayula-stack")
+    p_upd = sub.add_parser("update", aliases=["upgrade"], help="Update Uta, Hayula Agents, and hayula-stack")
+    p_upd.add_argument("--edge", action="store_true", help="Update Hayula Agents to latest main commit instead of latest release tag")
     p_pol = sub.add_parser("policy", help="Show or test deterministic policy, budgets & audit log")
     p_pol.add_argument("--check", default="", help="Check a command against deny/ask/allow policy rules")
     sub.add_parser("stop", help="Stop background services started by `hayula-stack up`")
@@ -794,6 +878,7 @@ def main() -> int:
         "integrate": cmd_integrate,
         "up": cmd_up,
         "update": cmd_update,
+        "upgrade": cmd_update,
         "policy": cmd_policy,
         "stop": cmd_stop,
     }

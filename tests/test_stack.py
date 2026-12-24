@@ -232,3 +232,70 @@ class UpdateTests(unittest.TestCase):
             self.assertEqual(stack.cmd_update(None), 1)
         finally:
             stack._update_uta, stack._update_stack_cli, stack._update_hayula = orig
+
+    def test_uta_non_git_https_zip_upgrade_and_skip(self):
+        import io
+        import zipfile
+
+        uta_home = Path(self.tmp.name) / ".uta"
+        uta_app = uta_home / "app"
+        uta_app.mkdir(parents=True)
+        (uta_app / "old.txt").write_text("old")
+
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("uta-main/uta.py", "print('new')\n")
+        zip_bytes = buf.getvalue()
+
+        sha = "f" * 40
+        old_home = os.environ.get("UTA_HOME")
+        os.environ["UTA_HOME"] = str(uta_home)
+        stack._github_api = lambda url, **k: sha.encode("ascii")
+        stack._download = lambda url, timeout=60: zip_bytes
+        try:
+            ok, msg = stack._update_uta()
+            self.assertTrue(ok, msg)
+            self.assertIn("updated via HTTPS", msg)
+            self.assertTrue((uta_app / "uta.py").is_file())
+            self.assertFalse((uta_app / "old.txt").exists())
+            self.assertEqual((uta_app / stack.UTA_COMMIT_FILE).read_text().strip(), sha)
+
+            stack._download = lambda url, timeout=60: self.fail("should skip when already at sha")
+            ok2, msg2 = stack._update_uta()
+            self.assertTrue(ok2)
+            self.assertIn("already up to date", msg2)
+        finally:
+            if old_home is None:
+                os.environ.pop("UTA_HOME", None)
+            else:
+                os.environ["UTA_HOME"] = old_home
+
+    def test_hayula_edge_verifies_computed_sha256(self):
+        import hashlib
+
+        sha = "1" * 40
+        payload = b"fake-tar-gz-bytes"
+        expected_hash = hashlib.sha256(payload).hexdigest()
+        stack.shutil.which = lambda name: "/bin/hayula" if name == "hayula" else None
+        stack._github_api = lambda url, **k: sha.encode("ascii")
+        stack._download = lambda url, timeout=60: payload
+        stack.subprocess.call = lambda cmd: self.calls.append(cmd) or 0
+
+        ok, msg = stack._update_hayula(edge=True)
+        self.assertTrue(ok, msg)
+        self.assertIn(f"main@{sha[:7]}", msg)
+        self.assertEqual(self.calls, [["/bin/hayula", "update", "--ref", sha, "--sha256", expected_hash]])
+
+        stack._download = lambda url, timeout=60: self.fail("should skip same edge commit")
+        ok2, msg2 = stack._update_hayula(edge=True)
+        self.assertTrue(ok2)
+        self.assertIn("already up to date", msg2)
+
+    def test_upgrade_alias_and_menu_option_10(self):
+        out = subprocess.run([sys.executable, str(ROOT / "stack.py"), "upgrade", "--help"],
+                             capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn("--edge", out.stdout)
+        src = (ROOT / "stack.py").read_text(encoding="utf-8")
+        self.assertIn("10) 🔄 Update All", src)
+        self.assertIn('"upgrade": cmd_update', src)

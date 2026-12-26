@@ -234,11 +234,12 @@ def _find_hayula_url() -> str | None:
         return None
 
 
-def _find_nabdh_cmd(host: str = "127.0.0.1", port: int = 8777) -> list[str] | None:
-    """Locate the Hayula Nabdh CLI or local repository entrypoint."""
+def _find_nabdh_cmd(lan: bool = False, port: int = 8777) -> list[str] | None:
+    """Locate the Hayula Nabdh CLI or local repository entrypoint (never binds 0.0.0.0)."""
+    extra = ["--lan"] if lan else ["--host", "127.0.0.1"]
     nabdh = shutil.which("nabdh")
     if nabdh:
-        return [nabdh, "serve", "--host", host, "--port", str(port)]
+        return [nabdh, "serve", *extra, "--port", str(port)]
     candidates = []
     env_dir = os.environ.get("HAYULA_NABDH_DIR")
     if env_dir:
@@ -250,7 +251,7 @@ def _find_nabdh_cmd(host: str = "127.0.0.1", port: int = 8777) -> list[str] | No
     ])
     for app_py in candidates:
         if app_py.is_file():
-            return [sys.executable, str(app_py), "--headless", "--host", host, "--port", str(port)]
+            return [sys.executable, str(app_py), "--headless", *extra, "--port", str(port)]
     return None
 
 
@@ -276,15 +277,16 @@ def cmd_up(args) -> int:
             if _find_hayula_url():
                 break
             time.sleep(0.5)
-    nabdh_host = "0.0.0.0" if getattr(args, "lan", False) else "127.0.0.1"
-    nabdh_cmd = _find_nabdh_cmd(host=nabdh_host, port=8777)
+    use_lan = bool(getattr(args, "lan", False))
+    nabdh_cmd = _find_nabdh_cmd(lan=use_lan, port=8777)
     if nabdh_cmd and not check_url(SERVICES["hayula_nabdh"][1]):
         _start_bg("hayula-nabdh", nabdh_cmd, env=env)
     dash_url = _find_hayula_url()
     if dash_url:
         print(f"\n  🔗 Hayula Dashboard link (with auto-token):\n     {dash_url}")
     if nabdh_cmd or check_url(SERVICES["hayula_nabdh"][1]):
-        print(f"  📱 Hayula Nabdh (Pulse PWA): http://127.0.0.1:8777" + (" (LAN enabled)" if nabdh_host == "0.0.0.0" else ""))
+        note = " (private LAN IP + API key enforced)" if use_lan else " (localhost only)"
+        print(f"  📱 Hayula Nabdh (Pulse PWA): http://127.0.0.1:8777{note}")
     print("\n✅ Stack launch triggered. Check status with:  hayula-stack status\n")
     return 0
 
@@ -900,7 +902,7 @@ def main() -> int:
     p_up = sub.add_parser("up", help="Start Uta API, Uta A2A, Hayula Dashboard, and Hayula Nabdh")
     p_up.add_argument("--base-url", default="", help="Override local LLM base URL (e.g. http://localhost:8080/v1)")
     p_up.add_argument("--model", default="", help="Override model name")
-    p_up.add_argument("--lan", action="store_true", help="Bind Hayula Nabdh on 0.0.0.0 so your phone can connect over LAN")
+    p_up.add_argument("--lan", action="store_true", help="Bind Hayula Nabdh to the single private LAN IP with mandatory API key auth (never 0.0.0.0)")
     p_upd = sub.add_parser("update", aliases=["upgrade"], help="Update Uta, Hayula Agents, and hayula-stack")
     p_upd.add_argument("--edge", action="store_true", help="Update Hayula Agents to latest main commit instead of latest release tag")
     p_pol = sub.add_parser("policy", help="Show or test deterministic policy, budgets & audit log")

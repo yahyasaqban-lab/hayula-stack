@@ -310,10 +310,15 @@ class UpdateTests(unittest.TestCase):
         os.environ["HAYULA_NABDH_DIR"] = str(nabdh_dir)
         stack.shutil.which = lambda _name: None
         try:
-            cmd = stack._find_nabdh_cmd(host="0.0.0.0", port=8777)
-            self.assertIsNotNone(cmd)
-            self.assertIn("--headless", cmd)
-            self.assertIn("0.0.0.0", cmd)
+            local_cmd = stack._find_nabdh_cmd(lan=False, port=8777)
+            self.assertIsNotNone(local_cmd)
+            self.assertIn("127.0.0.1", local_cmd)
+            self.assertNotIn("0.0.0.0", local_cmd)
+
+            lan_cmd = stack._find_nabdh_cmd(lan=True, port=8777)
+            self.assertIsNotNone(lan_cmd)
+            self.assertIn("--lan", lan_cmd)
+            self.assertNotIn("0.0.0.0", lan_cmd)
         finally:
             if old_env is None:
                 os.environ.pop("HAYULA_NABDH_DIR", None)

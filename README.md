@@ -6,6 +6,7 @@ One command to install, integrate, and launch the entire **HayulaLab local AI ec
 
 - **[Uta](https://github.com/yahyasaqban-lab/uta)** — AI coding agent (`:8765` API/Web, `:8650` A2A, 22 stdio MCP tools)
 - **[Hayula Agents](https://github.com/yahyasaqban-lab/hayula-agents)** — Arabic-first autonomous agent (`:5050` Dashboard, parallel sub-agents)
+- **[Hayula Nabdh (هيولى نبض)](https://github.com/yahyasaqban-lab/hayula-nabdh)** — Mobile-first personal AI agent & Pulse PWA (`:8777` customizable widgets, Spaces, live Voice Avatar, Approvals & Hayula Network)
 - **[Local AI Studio](https://github.com/yahyasaqban-lab/local-ai-studio)** — Offline GGUF + Vision (`mmproj`) workbench for Android, iPhone, iPad, macOS & Windows (`:8080`)
 - **[Hayula IDE](https://github.com/yahyasaqban-lab/hayula-ide)** — Custom VS Code fork with Hayula Gateway (`:3456`), Continue.dev, & Hayula Skills (Security Audit, Exploit PoC, Code Review, Arabic Assistant)
 - **`hayula-stack`** — Zero-dependency hardware detector, best-model recommender, health checker, and unified launcher
@@ -69,6 +70,7 @@ hayula-stack up --base-url http://localhost:8080/v1
 | **Uta API / Web IDE** | `http://127.0.0.1:8765` | Uta coding agent API, `/v1` proxy & Web UI |
 | **Uta A2A Server** | `http://127.0.0.1:8650` | Agent-to-agent HTTP endpoint (`/agent.json`, `/a2a/tasks`) |
 | **Hayula Dashboard** | `http://127.0.0.1:5050` | Arabic-first agent web UI (auto-prints `#token=...` link) |
+| **Hayula Nabdh (Pulse)** | `http://127.0.0.1:8777` | Mobile-first personal AI PWA (widgets, Spaces, voice avatar, approvals) |
 
 ---
 

@@ -2,6 +2,7 @@
 """hayula-stack — Unified installer, hardware recommender & launcher for:
   • Uta (coding agent: :8765 API/Web, :8650 A2A, stdio MCP)
   • Hayula Agents (Arabic-first autonomous agent: :5050 Dashboard)
+  • Hayula Nabdh / Pulse (mobile-first personal agent & Spaces PWA: :8777)
   • Local AI Studio / Ollama (local LLM provider: :8080 / :11434)
 
 Zero third-party dependencies — stdlib Python 3.9+ only.
@@ -24,7 +25,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 HOME = Path.home()
 STACK_HOME = Path(os.environ.get("HAYULA_STACK_HOME", str(HOME / ".hayula-stack")))
@@ -37,6 +38,7 @@ SERVICES = {
     "uta_api": ("Uta API / Web", "http://127.0.0.1:8765/api/health", 8765),
     "uta_a2a": ("Uta A2A Server", "http://127.0.0.1:8650/health", 8650),
     "hayula_dash": ("Hayula Dashboard", "http://127.0.0.1:5050/", 5050),
+    "hayula_nabdh": ("Hayula Nabdh", "http://127.0.0.1:8777/api/auth/status", 8777),
 }
 
 
@@ -158,6 +160,8 @@ def cmd_status(_args) -> int:
     dash_url = _find_hayula_url()
     if dash_url and check_url(SERVICES["hayula_dash"][1]):
         print(f"\n  🔗 Open Hayula Dashboard: {dash_url}")
+    if check_url(SERVICES["hayula_nabdh"][1]):
+        print("  📱 Open Hayula Nabdh (Pulse PWA): http://127.0.0.1:8777")
     print()
     return 0
 
@@ -171,8 +175,10 @@ def cmd_doctor(_args) -> int:
     print(f"  Accelerator     : {hw['gpu']}")
     print(f"  Best Local Model: {recs[0]['ollama']} ({recs[0]['gguf']})")
     print("\n  CLIs Installed:")
-    for tool in ("python3", "git", "curl", "ollama", "uta", "hayula"):
+    for tool in ("python3", "git", "curl", "ollama", "uta", "hayula", "nabdh"):
         found = shutil.which(tool)
+        if not found and tool == "nabdh" and _find_nabdh_cmd():
+            found = "local checkout"
         print(f"    {tool:<12}: {'✓ ' + found if found else '— missing'}")
     cmd_status(None)
     return 0
@@ -228,6 +234,26 @@ def _find_hayula_url() -> str | None:
         return None
 
 
+def _find_nabdh_cmd(host: str = "127.0.0.1", port: int = 8777) -> list[str] | None:
+    """Locate the Hayula Nabdh CLI or local repository entrypoint."""
+    nabdh = shutil.which("nabdh")
+    if nabdh:
+        return [nabdh, "serve", "--host", host, "--port", str(port)]
+    candidates = []
+    env_dir = os.environ.get("HAYULA_NABDH_DIR")
+    if env_dir:
+        candidates.append(Path(env_dir) / "app.py")
+    candidates.extend([
+        Path(__file__).resolve().parent.parent / "hayula-nabdh" / "app.py",
+        HOME / "hayula-nabdh" / "app.py",
+        STACK_HOME / "hayula-nabdh" / "app.py",
+    ])
+    for app_py in candidates:
+        if app_py.is_file():
+            return [sys.executable, str(app_py), "--headless", "--host", host, "--port", str(port)]
+    return None
+
+
 def cmd_up(args) -> int:
     env = os.environ.copy()
     uta = shutil.which("uta")
@@ -250,16 +276,28 @@ def cmd_up(args) -> int:
             if _find_hayula_url():
                 break
             time.sleep(0.5)
+    nabdh_host = "0.0.0.0" if getattr(args, "lan", False) else "127.0.0.1"
+    nabdh_cmd = _find_nabdh_cmd(host=nabdh_host, port=8777)
+    if nabdh_cmd and not check_url(SERVICES["hayula_nabdh"][1]):
+        _start_bg("hayula-nabdh", nabdh_cmd, env=env)
     dash_url = _find_hayula_url()
     if dash_url:
         print(f"\n  🔗 Hayula Dashboard link (with auto-token):\n     {dash_url}")
+    if nabdh_cmd or check_url(SERVICES["hayula_nabdh"][1]):
+        print(f"  📱 Hayula Nabdh (Pulse PWA): http://127.0.0.1:8777" + (" (LAN enabled)" if nabdh_host == "0.0.0.0" else ""))
     print("\n✅ Stack launch triggered. Check status with:  hayula-stack status\n")
     return 0
 
 
 # Executable names `_start_bg` launches, used to check PID files written before
 # they recorded the executable.
-_KNOWN_EXES = {"uta-api": "uta", "uta-a2a": "uta", "hayula-dashboard": "hayula", "ollama": "ollama"}
+_KNOWN_EXES = {
+    "uta-api": "uta",
+    "uta-a2a": "uta",
+    "hayula-dashboard": "hayula",
+    "hayula-nabdh": "nabdh",
+    "ollama": "ollama",
+}
 
 
 def _read_pid_file(pid_file: Path) -> tuple[int, str]:
@@ -425,13 +463,14 @@ def cmd_auto(_args) -> int:
         print("  ⚙️  Configuring Hayula Agents...")
         _configure_hayula_model(provider, model, base_url)
 
-    print("  ▶️  Starting Uta API (:8765), Uta A2A (:8650), and Hayula Dashboard (:5050)...")
-    ns = argparse.Namespace(base_url=base_url, model=model if base_url else "")
+    print("  ▶️  Starting Uta API (:8765), Uta A2A (:8650), Hayula Dashboard (:5050), and Hayula Nabdh (:8777)...")
+    ns = argparse.Namespace(base_url=base_url, model=model if base_url else "", lan=False)
     cmd_up(ns)
 
     print("🎉 All set! Everything is configured and running.")
     print(f"   • Chat in terminal :  uta")
     print(f"   • Arabic agent UI  :  hayula dashboard  (or open http://127.0.0.1:5050)")
+    print(f"   • Mobile Pulse PWA :  http://127.0.0.1:8777  (Hayula Nabdh)")
     print(f"   • Check status     :  hayula-stack status\n")
     return 0
 
@@ -858,9 +897,10 @@ def main() -> int:
     sub.add_parser("auto", help="Zero-config setup: install/start Ollama, pull best model, configure & launch all")
     sub.add_parser("status", help="Show live status of all stack endpoints")
     sub.add_parser("integrate", help="Register Uta MCP tools into Hayula Agents")
-    p_up = sub.add_parser("up", help="Start Uta API, Uta A2A, and Hayula Dashboard")
+    p_up = sub.add_parser("up", help="Start Uta API, Uta A2A, Hayula Dashboard, and Hayula Nabdh")
     p_up.add_argument("--base-url", default="", help="Override local LLM base URL (e.g. http://localhost:8080/v1)")
     p_up.add_argument("--model", default="", help="Override model name")
+    p_up.add_argument("--lan", action="store_true", help="Bind Hayula Nabdh on 0.0.0.0 so your phone can connect over LAN")
     p_upd = sub.add_parser("update", aliases=["upgrade"], help="Update Uta, Hayula Agents, and hayula-stack")
     p_upd.add_argument("--edge", action="store_true", help="Update Hayula Agents to latest main commit instead of latest release tag")
     p_pol = sub.add_parser("policy", help="Show or test deterministic policy, budgets & audit log")

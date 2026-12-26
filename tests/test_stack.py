@@ -299,3 +299,23 @@ class UpdateTests(unittest.TestCase):
         src = (ROOT / "stack.py").read_text(encoding="utf-8")
         self.assertIn("10) 🔄 Update All", src)
         self.assertIn('"upgrade": cmd_update', src)
+
+    def test_nabdh_service_and_discovery(self):
+        self.assertIn("hayula_nabdh", stack.SERVICES)
+        self.assertEqual(stack.SERVICES["hayula_nabdh"][2], 8777)
+        nabdh_dir = Path(self.tmp.name) / "hayula-nabdh"
+        nabdh_dir.mkdir()
+        (nabdh_dir / "app.py").write_text("# stub\n", encoding="utf-8")
+        old_env = os.environ.get("HAYULA_NABDH_DIR")
+        os.environ["HAYULA_NABDH_DIR"] = str(nabdh_dir)
+        stack.shutil.which = lambda _name: None
+        try:
+            cmd = stack._find_nabdh_cmd(host="0.0.0.0", port=8777)
+            self.assertIsNotNone(cmd)
+            self.assertIn("--headless", cmd)
+            self.assertIn("0.0.0.0", cmd)
+        finally:
+            if old_env is None:
+                os.environ.pop("HAYULA_NABDH_DIR", None)
+            else:
+                os.environ["HAYULA_NABDH_DIR"] = old_env

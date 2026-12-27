@@ -4,9 +4,10 @@
 
 One command to install, integrate, and launch the entire **HayulaLab local AI ecosystem** on **macOS, Linux, Windows, and Android/Termux**:
 
-- **[Uta](https://github.com/yahyasaqban-lab/uta)** — AI coding agent (`:8765` API/Web, `:8650` A2A, 22 stdio MCP tools)
-- **[Hayula Agents](https://github.com/yahyasaqban-lab/hayula-agents)** — Arabic-first autonomous agent (`:5050` Dashboard, parallel sub-agents)
+- **[Uta](https://github.com/yahyasaqban-lab/uta)** — AI coding agent (`:8765` API/Web, `:8650` A2A, 27 stdio MCP tools, Playwright browser runtime, Siyaq compression, native deep-research)
+- **[Hayula Agents](https://github.com/yahyasaqban-lab/hayula-agents)** — Arabic-first autonomous agent (`:5050` Dashboard, parallel sub-agents, 121 builtin skills, interactive Playwright runtime)
 - **[Hayula Nabdh (هيولى نبض)](https://github.com/yahyasaqban-lab/hayula-nabdh)** — Mobile-first personal AI agent & Pulse PWA (`:8777` customizable widgets, Spaces, live Voice Avatar, Approvals & Hayula Network)
+- **[Hayula Siyaq](https://github.com/yahyasaqban-lab/hayula-siyaq)** — Token compression engine (104 patterns across 11 categories) + SQLite bullet memory wired into Uta
 - **[Local AI Studio](https://github.com/yahyasaqban-lab/local-ai-studio)** — Offline GGUF + Vision (`mmproj`) workbench for Android, iPhone, iPad, macOS & Windows (`:8080`)
 - **[Hayula IDE](https://github.com/yahyasaqban-lab/hayula-ide)** — Custom VS Code fork with Hayula Gateway (`:3456`), Continue.dev, & Hayula Skills (Security Audit, Exploit PoC, Code Review, Arabic Assistant)
 - **`hayula-stack`** — Zero-dependency hardware detector, best-model recommender, health checker, and unified launcher
@@ -46,7 +47,7 @@ hayula-stack doctor       # Hardware report, best model pick, installed CLIs & l
 hayula-stack recommend    # Best Ollama / GGUF models that fit your RAM & GPU
 hayula-stack secrets      # Set Telegram/Discord bot tokens & cloud API keys (mode 0600)
 hayula-stack policy       # Show deterministic policy, hard budgets & audit log (`--check "<cmd>"`)
-hayula-stack integrate    # Register Uta's 22 MCP tools into Hayula Agents
+hayula-stack integrate    # Register Uta's 27 MCP tools into Hayula Agents
 hayula-stack up           # Start Uta API (:8765), Uta A2A (:8650), and Hayula Dashboard (:5050)
 hayula-stack status       # Live status across :8080, :11434, :3456, :8765, :8650, :5050 (+ Dashboard link)
 hayula-stack update       # Update Uta, Hayula Agents, and hayula-stack together

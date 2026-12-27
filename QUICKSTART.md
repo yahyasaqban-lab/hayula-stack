@@ -17,7 +17,7 @@ curl -fsSL https://raw.githubusercontent.com/yahyasaqban-lab/hayula-stack/main/i
 It automatically:
 - Installs **Uta**, **Hayula Agents**, and **`hayula-stack`**
 - Detects your RAM & GPU and installs/downloads the **best local model**
-- Connects all 22 coding tools between Uta and Hayula
+- Connects all 27 coding tools between Uta and Hayula
 - Starts all services (`:8765`, `:8650`, `:5050`) and prints the Dashboard link
 - Opens the interactive launcher menu (`hayula-stack`)
 

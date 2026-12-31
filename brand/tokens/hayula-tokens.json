@@ -1,0 +1,146 @@
+{
+  "brand": {
+    "name": "Hayula AI Lab",
+    "short_name": "Hayula",
+    "arabic_name": "هيولى",
+    "tagline": {
+      "en": "Matter takes form.",
+      "ar": "المادة تأخذ شكلها"
+    },
+    "descriptor": {
+      "en": "Sovereign, local-first AI",
+      "ar": "ذكاء اصطناعي محلي وسيادي"
+    },
+    "mascot": {
+      "en": "Tabooq",
+      "ar": "طابوق",
+      "block_count": 164
+    }
+  },
+  "colors": {
+    "charcoal": {
+      "hex": "#111827",
+      "rgb": [
+        17,
+        24,
+        39
+      ],
+      "css": "--hayula-charcoal",
+      "role": "Text, dark surfaces, emblem outline"
+    },
+    "cream": {
+      "hex": "#FAF8F4",
+      "rgb": [
+        250,
+        248,
+        244
+      ],
+      "css": "--hayula-cream",
+      "role": "Light surfaces, text on dark"
+    },
+    "red": {
+      "hex": "#EF4444",
+      "rgb": [
+        239,
+        68,
+        68
+      ],
+      "css": "--hayula-red",
+      "role": "Left side of the H"
+    },
+    "orange": {
+      "hex": "#F97316",
+      "rgb": [
+        249,
+        115,
+        22
+      ],
+      "css": "--hayula-orange",
+      "role": "Center of the H, highlights"
+    },
+    "amber": {
+      "hex": "#FACC15",
+      "rgb": [
+        250,
+        204,
+        21
+      ],
+      "css": "--hayula-amber",
+      "role": "Right side of the H, focus states"
+    },
+    "mid_amber": {
+      "hex": "#F59E0B",
+      "rgb": [
+        245,
+        158,
+        11
+      ],
+      "css": "--hayula-mid-amber",
+      "role": "Step for patterns, block streams, and four-part bar only"
+    }
+  },
+  "forbidden_hues": [
+    "blue",
+    "purple",
+    "cyan"
+  ],
+  "balance": {
+    "neutral_percent": 85,
+    "heat_percent": 15
+  },
+  "typography": {
+    "english": {
+      "family": "Roboto",
+      "weights": [
+        400,
+        700
+      ]
+    },
+    "arabic": {
+      "family": "Noto Kufi Arabic",
+      "weights": [
+        400,
+        700
+      ],
+      "scale_vs_english": 0.88,
+      "letter_spacing": 0,
+      "dir": "rtl"
+    },
+    "code": {
+      "family": "Roboto Mono",
+      "weights": [
+        400
+      ]
+    }
+  },
+  "motion": {
+    "walk": {
+      "frames": 4,
+      "frame_ms": 180,
+      "cycle_ms": 720,
+      "direction": "left"
+    },
+    "shapeshift": {
+      "hold_ms": 1800,
+      "steps": 8,
+      "step_ms": 90,
+      "order": [
+        "badger",
+        "penguin",
+        "h_mark",
+        "raw_matter"
+      ]
+    },
+    "blink": {
+      "duration_ms": 180,
+      "interval_ms": 2500
+    }
+  },
+  "tabooq_blocks": {
+    "C": 116,
+    "R": 16,
+    "O": 16,
+    "A": 16,
+    "total": 164
+  }
+}

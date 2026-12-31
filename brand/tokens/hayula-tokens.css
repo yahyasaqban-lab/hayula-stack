@@ -1,0 +1,62 @@
+/* Hayula AI Lab — Official Brand Tokens (Brand Book v1)
+ * Two neutrals carry the page. Three heat colors add the energy.
+ * Never add blue, purple, or cyan.
+ */
+:root {
+  --hayula-charcoal: #111827;
+  --hayula-cream: #FAF8F4;
+  --hayula-red: #EF4444;
+  --hayula-orange: #F97316;
+  --hayula-amber: #FACC15;
+  --hayula-mid-amber: #F59E0B;
+
+  /* Typography */
+  --hayula-font-sans: 'Roboto', system-ui, -apple-system, sans-serif;
+  --hayula-font-arabic: 'Noto Kufi Arabic', 'Roboto', system-ui, sans-serif;
+  --hayula-font-mono: 'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Neutral surface steps derived strictly from Deep Charcoal & Warm Cream */
+  --hayula-charcoal-deep: #0B101B;
+  --hayula-charcoal-elevated: #182133;
+  --hayula-charcoal-surface: #1F293B;
+  --hayula-charcoal-border: rgba(250, 248, 244, 0.14);
+  --hayula-cream-muted: rgba(250, 248, 244, 0.72);
+  --hayula-cream-subtle: rgba(250, 248, 244, 0.50);
+}
+
+/* Smooth gradient is allowed only on large backgrounds with no blocks. */
+.heat {
+  background: linear-gradient(90deg, #EF4444 0%, #F97316 50%, #FACC15 100%);
+}
+
+/* Four-part bottom bar (red, orange, mid amber, amber) */
+.hayula-four-part-bar {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  width: 100%;
+  height: 6px;
+}
+.hayula-four-part-bar > span:nth-child(1) { background: var(--hayula-red); }
+.hayula-four-part-bar > span:nth-child(2) { background: var(--hayula-orange); }
+.hayula-four-part-bar > span:nth-child(3) { background: var(--hayula-mid-amber); }
+.hayula-four-part-bar > span:nth-child(4) { background: var(--hayula-amber); }
+
+/* Arabic typography rules: RTL, Noto Kufi Arabic, zero letter-spacing always */
+[dir="rtl"], [lang="ar"] {
+  font-family: var(--hayula-font-arabic);
+  letter-spacing: 0 !important;
+}
+
+/* Tabooq 4-frame walk animation (Page 12) */
+.hayula-walk {
+  width: 260px;
+  height: 120px;
+  image-rendering: pixelated;
+  animation: hayula-walk 720ms steps(4, end) infinite;
+}
+@keyframes hayula-walk {
+  to { background-position: -1040px 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hayula-walk { animation: none; }
+}

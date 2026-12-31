@@ -1,6 +1,6 @@
-# 🚀 دليل البدء السريع — Hayula Stack
+# هيولى (Hayula AI Lab) — دليل البدء السريع
 
-> English: [QUICKSTART.md](QUICKSTART.md)
+> **المادة تأخذ شكلها** · ذكاء اصطناعي محلي وسيادي · English: [QUICKSTART.md](QUICKSTART.md)
 
 شغّل الذكاء الاصطناعي المحلي ووكلاء البرمجة على جهازك في دقائق — حتى لو كانت أول مرة لك.
 

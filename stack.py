@@ -542,7 +542,7 @@ def cmd_menu(_args) -> int:
 
     while True:
         print("\n╔══════════════════════════════════════════════════╗")
-        print("║          🐉 Hayula Stack — Launcher Menu         ║")
+        print("║       HAYULA AI LAB · Stack Launcher Menu        ║")
         print("╠══════════════════════════════════════════════════╣")
         print("║  1) 💬 Chat with Uta (AI coding agent)           ║")
         print("║  2) 🤖 Start Hayula Agents (interactive chat)    ║")

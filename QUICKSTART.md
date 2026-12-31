@@ -1,8 +1,8 @@
-# 🚀 Hayula Stack — Quickstart Guide
+# Hayula AI Lab — Hayula Stack Quickstart
 
-> العربية: [QUICKSTART.ar.md](QUICKSTART.ar.md)
+> **Matter takes form.** · Sovereign, local-first AI · العربية: [QUICKSTART.ar.md](QUICKSTART.ar.md)
 
-Get your local AI + coding agents running in minutes — no prior AI experience required.
+Install and run local AI models and coding agents on your own machine in minutes.
 
 ---
 

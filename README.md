@@ -1,8 +1,14 @@
-# 🐉 Hayula Stack
+<p align="center">
+  <img src="brand/banners/x-header.png" alt="Hayula AI Lab — Matter takes form." width="100%">
+</p>
 
-> **Guides:** [Quickstart (English)](QUICKSTART.md) · [دليل البدء السريع (العربية)](QUICKSTART.ar.md)
+# Hayula Stack
 
-One command to install, integrate, and launch the entire **HayulaLab local AI ecosystem** on **macOS, Linux, Windows, and Android/Termux**:
+**Matter takes form.** · **المادة تأخذ شكلها** — *Sovereign, local-first AI*
+
+> **Guides:** [Quickstart (English)](QUICKSTART.md) · [دليل البدء السريع (العربية)](QUICKSTART.ar.md) · [Brand Kit](brand/README.md)
+
+One command installs, integrates, and launches the **Hayula AI Lab** local-first AI stack on **macOS, Linux, Windows, and Android/Termux**:
 
 - **[Uta](https://github.com/yahyasaqban-lab/uta)** — AI coding agent (`:8765` API/Web, `:8650` A2A, 27 stdio MCP tools, Playwright browser runtime, Siyaq compression, native deep-research)
 - **[Hayula Agents](https://github.com/yahyasaqban-lab/hayula-agents)** — Arabic-first autonomous agent (`:5050` Dashboard, parallel sub-agents, 121 builtin skills, interactive Playwright runtime)
@@ -11,8 +17,11 @@ One command to install, integrate, and launch the entire **HayulaLab local AI ec
 - **[Local AI Studio](https://github.com/yahyasaqban-lab/local-ai-studio)** — Offline GGUF + Vision (`mmproj`) workbench for Android, iPhone, iPad, macOS & Windows (`:8080`)
 - **[Hayula IDE](https://github.com/yahyasaqban-lab/hayula-ide)** — Custom VS Code fork with Hayula Gateway (`:3456`), Continue.dev, & Hayula Skills (Security Audit, Exploit PoC, Code Review, Arabic Assistant)
 - **`hayula-stack`** — Zero-dependency hardware detector, best-model recommender, health checker, and unified launcher
+- **[Hayula Brand Kit](brand/README.md)** — Canonical logos, 164-block Tabooq (`طابوق`) mascot sprites & GIFs, patterns, banners, and CSS/JSON tokens
 
----
+<p align="center">
+  <img src="brand/svg/four-part-bar.svg" alt="" width="100%" height="6">
+</p>
 
 ## 📸 Screenshots
 
@@ -113,4 +122,8 @@ Stock iOS does not have a true Termux equivalent (Apple restricts background dae
 
 ## License
 
-MIT © HayulaLab
+MIT © Hayula AI Lab
+
+<p align="center">
+  <img src="brand/gif/tabooq-walk-dark.gif" alt="Tabooq walking" width="208">
+</p>
